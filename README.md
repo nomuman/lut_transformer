@@ -1,192 +1,93 @@
 # lut_transformer
 
-[![pub version](https://img.shields.io/pub/v/lut_transformer.svg)](https://pub.dev/packages/lut_transformer)
-<!-- TODO: Add CI badge e.g. [![CI](https://github.com/nomuman/lut_transformer/actions/workflows/ci.yaml/badge.svg)](https://github.com/nomuman/lut_transformer/actions/workflows/ci.yaml) -->
+Flutterから動画に3D LUT（`.cube`）の色変換を適用するプラグインです。AndroidはMedia3、iOSはAVFoundationとCore Imageで実装しています。
 
-A Flutter plugin for applying 3D LUT (Look-Up Table) filters to videos on the **Android** platform. This plugin allows you to transform the colors of your videos using `.cube` LUT files. It also applies a 1:1 aspect ratio crop, centering the crop based on the video's shorter dimension, to the output video.
+## 実装している機能
 
-## Features
+- `.cube`ファイルを使った動画の色変換
+- LUTの強さを指定するAPI
+- 中央を基準にした正方形への切り抜きとサイズ指定
+- 左右反転
+- 進捗、出力先、エラーを受け取るStream
 
-- Apply `.cube` LUT files to videos.
-- Reports transformation progress.
-- Output video is cropped to a 1:1 aspect ratio, centered, using the shorter dimension of the video as the side length.
-- Option to adjust the intensity of the LUT effect (0.0 to 1.0).
-- Option to flip the video horizontally.
-- Works on both Android and iOS using platform specific implementations.
+両プラットフォームに変換処理があります。ただし、同じ引数で同じ画質・色・進捗になることまで確認したものではありません。
 
-## Platform Support
+## 対応環境
 
-| Android | iOS     | Web     | macOS   | Windows | Linux   |
-| :------ | :------ | :------ | :------ | :------ | :------ |
-| ✅      | ✅      | ❌      | ❌      | ❌      | ❌      |
+| 項目 | リポジトリ内の設定 |
+|---|---|
+| Flutter | 3.32.0以上 |
+| Dart | 3.8.0以上、4.0.0未満 |
+| Android | minSdk 24、Media3 1.9.2 |
+| iOS | podspecの対象はiOS 11以上 |
+| Web・デスクトップ | プラグイン実装なし |
 
-The plugin now provides full transformation functionality on both Android and iOS.
+Flutterや利用するSDK自体の対応条件も満たす必要があります。上記は、このリポジトリの設定値であり実機検証済みの範囲ではありません。
 
-## Getting Started
+## 導入
 
-### Prerequisites
-
-- Flutter SDK: Version `>=3.32.0` (as per `pubspec.yaml`)
-- Dart SDK: Version `>=3.8.0 <4.0.0` (as per `pubspec.yaml`)
-
-### Installation
-
-Add `lut_transformer` to your `pubspec.yaml` file:
+このリポジトリのコードを使う場合は、Flutterアプリの `pubspec.yaml` にGit依存を追加します。再現性が必要な場合は `ref` に確認したコミットSHAを指定してください。
 
 ```yaml
 dependencies:
-  lut_transformer: ^1.0.0 # Use the latest version from pub.dev
+  lut_transformer:
+    git:
+      url: https://github.com/nomuman/lut_transformer.git
 ```
 
-Then, run `flutter pub get` to install the package.
+```sh
+flutter pub get
+```
 
-### Android Setup
+`.cube`ファイルは利用するアプリ側のFlutter assetsに登録します。入力動画は端末上のファイルとして渡します。
 
-No specific additional setup is required for Android beyond the standard Flutter project setup. Ensure your project meets the minimum Android SDK requirements if any are imposed by the underlying Media3 library (typically API level 21 or higher).
-
-### iOS Setup
-
-The plugin includes a minimal iOS implementation which currently emits an error
-when video transformation is requested. No special setup is required aside from
-standard Flutter iOS configuration.
-
-## Usage
-
-### Importing the plugin
+## 使用例
 
 ```dart
+import 'dart:io';
 import 'package:lut_transformer/lut_transformer.dart';
-import 'dart:io'; // For File objects
-// Import 'package:flutter/services.dart' for PlatformException if you need to specifically catch it.
-```
 
-### Transforming a Video
-
-To transform a video, use the static method `LutTransformer.transformVideo`. You need to provide:
--   The input video `File`.
--   Optionally, the asset path to your `.cube` LUT file (`lutAsset`).
--   Optionally, the intensity of the LUT effect (`lutIntensity`), a `double` value between 0.0 (no effect) and 1.0 (full effect). If `lutAsset` is provided and `lutIntensity` is `null`, it defaults to 1.0.
--   Optionally, a boolean `flipHorizontally` (defaults to `false`) to indicate if the video should be flipped horizontally.
--   Optionally, `cropSquareSize` to specify the output video dimension.
-
-If `lutAsset` is `null`, the video will only be cropped (and potentially flipped), and `lutIntensity` will be ignored.
-
-The method returns a `Stream<TransformProgress>` which emits progress updates and the final result (output path or error).
-
-1.  **Ensure your LUT file is in assets:**
-    Add your `.cube` file to your project's assets folder (e.g., `assets/luts/my_custom_lut.cube`) and declare it in your `pubspec.yaml`:
-
-    ```yaml
-    flutter:
-      assets:
-        - assets/luts/my_custom_lut.cube
-        # Add other assets here
-    ```
-
-2.  **Call `transformVideo` and listen to the stream:**
-
-    ```dart
-    Future<void> applyLutToVideo(File videoFile, String? lutAssetPath, double? lutStrength, bool shouldFlip) async {
-      final Stream<TransformProgress> progressStream = LutTransformer.transformVideo(
-        videoFile,
-        lutAsset: lutAssetPath, // e.g., 'assets/luts/my_custom_lut.cube' or null
-        lutIntensity: lutStrength, // e.g., 0.5 for 50% intensity, or null for default (1.0)
-        flipHorizontally: shouldFlip,
-      );
-
-      await for (final TransformProgress progressData in progressStream) {
-        print('Video transformation progress: ${progressData.progress * 100}%');
-
-        if (progressData.error != null) {
-          print('Error during transformation: ${progressData.error!.code}');
-          print('Error message: ${progressData.error!.message}');
-          // Handle error (e.g., show a message to the user)
-          break; // Stop listening if an error occurs
-        }
-
-        if (progressData.outputPath != null) {
-          print('Video transformation complete! Output path: ${progressData.outputPath}');
-          // Use the outputPath to access the transformed video file
-          // e.g., display it, save it, upload it.
-          File transformedVideo = File(progressData.outputPath!);
-          // ... do something with transformedVideo ...
-        }
-      }
+Future<void> transform(File input) async {
+  await for (final event in LutTransformer.transformVideo(
+    input,
+    lutAsset: 'assets/luts/sample.cube',
+    lutIntensity: 1.0,
+    flipHorizontally: false,
+  )) {
+    if (event.error != null) {
+      throw event.error!;
     }
-
-    // Example usage:
-    // File myVideo = File('path/to/your/input_video.mp4');
-    // String myLut = 'assets/luts/my_custom_lut.cube';
-    // double? intensity = 0.75; // 75% strength
-    // bool flip = true;
-    // await applyLutToVideo(myVideo, myLut, intensity, flip);
-    ```
-
-### `TransformProgress` Class
-
-The `TransformProgress` object emitted by the stream has the following properties:
-
--   `double progress`: The transformation progress from 0.0 (0%) to 1.0 (100%).
--   `String? outputPath`: The file path of the transformed video. This is non-null only when the transformation is successfully completed (i.e., progress is 1.0 and no error).
--   `PlatformException? error`: If an error occurs during transformation, this will contain the `PlatformException` with error details. It's null if no error occurred.
-
-### Getting the Platform Version (for debugging)
-
-You can get the underlying platform version (e.g., "Android 12") using `getPlatformVersion`. This is mostly for debugging or informational purposes.
-
-```dart
-String? platformVersion = await LutTransformer.getPlatformVersion();
-print('Running on: $platformVersion');
+    if (event.outputPath != null) {
+      print(event.outputPath);
+    }
+  }
+}
 ```
 
-## Example Application
+Stream自体のエラーも呼び出し側で処理してください。画面への組み込み例は [example/lib/main.dart](example/lib/main.dart) にあります。
 
-An example application demonstrating the use of `lut_transformer` can be found in the `example/` directory of this package. Run it to see the plugin in action.
+## プラットフォーム間の違いと制約
 
-## Testing
+`cropSquareSize` を省略しても、両実装は動画の短辺を基準に正方形へ切り抜く処理を持ちます。「LUTを指定すれば切り抜かない」という動作ではありません。
 
-This plugin includes unit and integration tests.
+Androidは変換中の進捗を取得します。iOSが通知する進捗は開始時の0と完了時の1です。
 
-### Running Integration Tests (Flutter)
+`lutIntensity` は0〜1を受け取りますが、中間値の処理は両実装で異なります。iOSの中間値では、LUT適用画像から元画像へ `CIDissolveTransition` で補間しています。Androidと同じ効き方を前提にせず、必要な値を実機で確認してください。
 
-Navigate to the `example` directory and run:
+出力形式、動画の向き、音声、HDR、各コーデックの扱いは入力素材とプラットフォームに依存します。今回のREADME更新では実機変換や画質比較を行っていません。
 
-```bash
-flutter test integration_test
-```
+## コードとテスト
 
-### Running Unit Tests (Android Native - Kotlin)
+| 場所 | 内容 |
+|---|---|
+| [lib](lib) | Flutter APIとMethodChannel・EventChannelの接続 |
+| [android](android) | Media3による変換とCubeParser |
+| [ios/Classes](ios/Classes) | AVFoundation・Core Imageによる変換 |
+| [example](example) | サンプルアプリと結合テスト |
+| [android/src/test](android/src/test) | パーサー・プラグインのテスト |
 
-To run the native Android (Kotlin) unit tests for components like `CubeParser`:
+サンプルの結合テストは、対応する実行先を用意して `example` 内で `flutter test integration_test` を実行します。今回の文書更新ではビルド・テストを実行していません。
 
-1.  **Prepare Test Assets (Important for `CubeParserTest`):**
-    The `CubeParserTest.kt` requires specific `.cube` files to be present in the `example/android/src/androidTest/assets/` directory. You'll need to manually create these files:
-    *   `example/android/src/androidTest/assets/test_correct.cube`
-    *   `example/android/src/androidTest/assets/test_invalid_size_mismatch.cube`
-    *   `example/android/src/androidTest/assets/test_no_size.cube`
-    The content for these files can be found within the `CubeParserTest.kt` file itself (e.g., `testLutContent` string).
+## ライセンス
 
-2.  **Run Gradle Task:**
-    Navigate to the `android/` directory of the plugin (not the example's android directory) and run:
-    ```bash
-    ./gradlew testDebugUnitTest
-    ```
-    Or, if you are in the `example/android/` directory:
-    ```bash
-    ./gradlew :lut_transformer:testDebugUnitTest
-    ```
-    (The exact command might vary slightly based on your project structure if it's part of a larger mono-repo).
-    Alternatively, run them directly from Android Studio.
-
-## Contributing
-
-Contributions are welcome! If you find any issues or have suggestions for improvements, please feel free to:
-
--   Open an issue on the [GitHub repository](https://github.com/nomuman/lut_transformer/issues). <!-- TODO: Replace with actual URL -->
--   Submit a pull request with your changes.
-
-Please ensure that your contributions adhere to the project's coding style and that all tests pass.
-
-## License
-
-This plugin is released under the **MIT License**. See the [LICENSE](LICENSE) file for more details.
+[MIT](LICENSE)
