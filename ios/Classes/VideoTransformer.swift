@@ -10,65 +10,49 @@ struct CubeParser {
     }
 
     static func load(url: URL) throws -> (Data, Int) {
-        let content = try String(contentsOf: url, encoding: .ascii)
-        var size: Int = 0
-        var rawValues: [Float] = []
-        
-        for line in content.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") {
+        let content = try String(contentsOf: url, encoding: .utf8)
+        var size = 0
+        var values: [Float] = []
+        for line in content.split(whereSeparator: \.isNewline) {
+            let parts = line.prefix { $0 != "#" }.split(whereSeparator: \.isWhitespace)
+            guard let key = parts.first?.uppercased() else { continue }
+            switch key {
+            case "TITLE", "DOMAIN_MIN", "DOMAIN_MAX":
                 continue
-            }
-            
-            let parts = trimmed.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
-            if parts.isEmpty {
-                continue
-            }
-            
-            let key = parts[0].uppercased()
-            
-            if key == "TITLE" || key == "DOMAIN_MIN" || key == "DOMAIN_MAX" {
-                continue
-            }
-            
-            if key == "LUT_3D_SIZE" {
-                if parts.count >= 2, let value = Int(parts[1]) {
-                    size = value
+            case "LUT_3D_SIZE":
+                guard size == 0, parts.count == 2, let n = Int(parts[1]), (2...128).contains(n) else {
+                    throw CubeParserError.invalidSize
                 }
-            } else {
-                if parts.count >= 3,
-                   let r = Float(parts[0]),
-                   let g = Float(parts[1]),
-                   let b = Float(parts[2]) {
-                    rawValues.append(contentsOf: [r, g, b])
+                size = n
+                values.reserveCapacity(n * n * n * 4)
+            default:
+                guard size > 0, values.count < size * size * size * 4,
+                      parts.count == 3,
+                      let red = Float(parts[0]), red.isFinite,
+                      let green = Float(parts[1]), green.isFinite,
+                      let blue = Float(parts[2]), blue.isFinite else {
+                    throw CubeParserError.invalidDataLine
                 }
+                values.append(contentsOf: [red, green, blue, 1])
             }
         }
-        
-        guard size > 0 else { throw CubeParserError.invalidSize }
-        
-        let expectedValues = size * size * size * 3
-        guard rawValues.count == expectedValues else {
+        guard size > 0, values.count == size * size * size * 4 else {
             throw CubeParserError.valueMismatch
         }
-        
-        var cubeData: [Float] = []
-        var index = 0
-        for _ in 0..<(size * size * size) {
-            let r = rawValues[index]
-            let g = rawValues[index+1]
-            let b = rawValues[index+2]
-            cubeData.append(contentsOf: [r, g, b, 1.0])
-            index += 3
-        }
-        
-        let data = cubeData.withUnsafeBufferPointer { Data(buffer: $0) }
-        return (data, size)
+        return (values.withUnsafeBufferPointer { Data(buffer: $0) }, size)
     }
 }
 
-class VideoTransformer {
-    static func transform(
+final class VideoTransformer {
+    private var session: AVAssetExportSession?
+    private var cancelled = false
+
+    func cancel() {
+        cancelled = true
+        session?.cancelExport()
+    }
+
+    func transform(
         inputPath: String,
         lutPath: String?,
         lutIntensity: Double,
@@ -88,74 +72,59 @@ class VideoTransformer {
             let naturalSize = track.naturalSize.applying(track.preferredTransform)
             let width = abs(naturalSize.width)
             let height = abs(naturalSize.height)
-            let side = CGFloat(cropSquareSize ?? Int(min(width, height)))
-            let xOffset = (width - side) / 2
-            let yOffset = (height - side) / 2
+            let sourceSide = min(width, height)
+            let side = cropSquareSize.map { CGFloat($0) } ?? sourceSide
+            guard sourceSide > 0, side > 0 else {
+                DispatchQueue.main.async { onError("VIDEO_SIZE", "Invalid frame size") }
+                return
+            }
+            let scale = side / sourceSide
+            let sx = flipHorizontally ? -scale : scale
+            let transform = CGAffineTransform(
+                a: sx, b: 0, c: 0, d: scale,
+                tx: (side - width * sx) / 2, ty: (side - height * scale) / 2
+            )
 
-            var lutData: Data?
-            var lutDimension: Int = 0
+            let lut: (Data, Int)?
             if let lutPath = lutPath {
                 do {
                     let url = URL(fileURLWithPath: lutPath)
-                    let parsed = try CubeParser.load(url: url)
-                    lutData = parsed.0
-                    lutDimension = parsed.1
+                    lut = try CubeParser.load(url: url)
                 } catch {
                     DispatchQueue.main.async { onError("LUT_PARSE_ERROR", error.localizedDescription) }
                     return
                 }
+            } else {
+                lut = nil
             }
-
             let videoComposition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-                // The `sourceImage` is already oriented correctly based on `preferredTransform`.
-                let image = request.sourceImage
+                var processedImage = request.sourceImage.transformed(by: transform)
 
-                // 1. Create a transform to crop and flip (if needed).
-                let transform: CGAffineTransform
-                if flipHorizontally {
-                    // This transform maps the crop rect `(xOffset, yOffset, side, side)` to the output rect `(0, 0, side, side)` with a horizontal flip.
-                    transform = CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: xOffset + side, ty: -yOffset)
-                } else {
-                    // This transform maps the crop rect `(xOffset, yOffset, side, side)` to the output rect `(0, 0, side, side)`.
-                    transform = CGAffineTransform(translationX: -xOffset, y: -yOffset)
-                }
-
-                // 2. Apply the transform and then crop to the final size.
-                var processedImage = image.transformed(by: transform)
                 let cropRect = CGRect(x: 0, y: 0, width: side, height: side)
                 processedImage = processedImage.cropped(to: cropRect)
 
-                // 3. Apply the LUT filter.
-                if let data = lutData, lutDimension > 0, lutIntensity > 0 {
-                    let originalImage = processedImage
-                    let lutAppliedImage: CIImage
-                    
-                    let colorCubeFilter = CIFilter(name: "CIColorCube")!
-                    colorCubeFilter.setValue(lutDimension, forKey: "inputCubeDimension")
-                    colorCubeFilter.setValue(data, forKey: "inputCubeData")
-                    colorCubeFilter.setValue(originalImage, forKey: kCIInputImageKey)
-                    
-                    lutAppliedImage = colorCubeFilter.outputImage ?? originalImage
-                    
-                    if lutIntensity < 1.0 {
-                        let dissolveFilter = CIFilter(name: "CIDissolveTransition")!
-                        dissolveFilter.setValue(lutAppliedImage, forKey: kCIInputImageKey)
-                        dissolveFilter.setValue(originalImage, forKey: kCIInputTargetImageKey)
-                        dissolveFilter.setValue(lutIntensity, forKey: kCIInputTimeKey)
-                        if let output = dissolveFilter.outputImage {
-                            processedImage = output
-                        }
+                if let (data, lutDimension) = lut, lutIntensity > 0 {
+                    let filtered = processedImage.applyingFilter("CIColorCube", parameters: [
+                        "inputCubeDimension": lutDimension,
+                        "inputCubeData": data
+                    ])
+                    if lutIntensity < 1 {
+                        processedImage = processedImage.applyingFilter("CIDissolveTransition", parameters: [
+                            kCIInputTargetImageKey: filtered,
+                            kCIInputTimeKey: lutIntensity
+                        ])
                     } else {
-                        processedImage = lutAppliedImage
+                        processedImage = filtered
                     }
                 }
+
                 request.finish(with: processedImage, context: nil)
             })
 
-            // Set the render size to the size of our cropped square.
             videoComposition.renderSize = CGSize(width: side, height: side)
-            // Use the source video's frame rate for a smoother output.
-            videoComposition.frameDuration = track.minFrameDuration
+            if track.minFrameDuration.isNumeric && track.minFrameDuration > .zero {
+                videoComposition.frameDuration = track.minFrameDuration
+            }
 
             let outputURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
@@ -170,22 +139,24 @@ class VideoTransformer {
             export.videoComposition = videoComposition
             export.shouldOptimizeForNetworkUse = true
             
-            DispatchQueue.main.async { onProgress(0.0) }
-
-            export.exportAsynchronously {
-                DispatchQueue.main.async {
-                    switch export.status {
-                    case .completed:
-                        onProgress(1.0)
+            DispatchQueue.main.async {
+                guard !self.cancelled else { return }
+                self.session = export
+                onProgress(0.0)
+                export.exportAsynchronously {
+                    DispatchQueue.main.async {
+                        self.session = nil
+                        if self.cancelled || export.status != .completed {
+                            try? FileManager.default.removeItem(at: outputURL)
+                            if !self.cancelled {
+                                onError("EXPORT_FAILED", export.error?.localizedDescription)
+                            }
+                            return
+                        }
                         onCompleted(outputURL.path)
-                    case .failed, .cancelled:
-                        onError("EXPORT_FAILED", export.error?.localizedDescription ?? "unknown")
-                    default:
-                        onError("EXPORT_UNKNOWN", export.error?.localizedDescription ?? "unknown")
                     }
                 }
             }
         }
     }
 }
-

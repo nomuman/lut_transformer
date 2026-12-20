@@ -10,9 +10,11 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
   static const MethodChannel _methodChannel = MethodChannel(
     'lut_transformer/method',
   );
-  static const EventChannel _eventChannel = EventChannel(
+  static const MethodChannel _eventChannel = MethodChannel(
     'lut_transformer/event',
   );
+
+  static bool _active = false;
 
   @override
   Future<String?> getPlatformVersion() async {
@@ -30,41 +32,98 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
     bool flipHorizontally = false,
     int? cropSquareSize,
   }) {
-    _methodChannel.invokeMethod<void>('transformVideo', {
-      'inputPath': input.path,
-      'lutAsset': lutAsset,
-      'lutIntensity': lutIntensity,
-      'flipHorizontally': flipHorizontally,
-      'cropSquareSize': cropSquareSize,
-    });
+    late final StreamController<TransformProgress> controller;
+    final messenger = _eventChannel.binaryMessenger;
+    var ownsChannel = false;
+    var finished = false;
 
-    return _eventChannel.receiveBroadcastStream().map((event) {
-      if (event is Map) {
-        final progress = (event['progress'] as num?)?.toDouble() ?? 0.0;
-        final outputPath = event['outputPath'] as String?;
-        final errorCode = event['errorCode'] as String?;
-        final errorMessage = event['errorMessage'] as String?;
-        final errorDetails = event['errorDetails'];
-
-        if (errorCode != null) {
-          return TransformProgress(
-            progress: progress,
-            error: PlatformException(
-              code: errorCode,
-              message: errorMessage,
-              details: errorDetails,
-            ),
-          );
+    Future<void> finish([TransformProgress? last]) async {
+      if (finished) return;
+      finished = true;
+      if (ownsChannel) {
+        messenger.setMessageHandler(_eventChannel.name, null);
+        _active = false;
+        try {
+          await _eventChannel.invokeMethod<void>('cancel');
+        } catch (error) {
+          last ??= TransformProgress(progress: 0, error: error);
         }
-        return TransformProgress(progress: progress, outputPath: outputPath);
       }
+      if (last != null) controller.add(last);
+      await controller.close();
+    }
+
+    Future<void> fail(Object error) =>
+        finish(TransformProgress(progress: 0, error: error));
+
+    Future<void> start() async {
+      if (finished) return;
+      if (_active) {
+        return fail(PlatformException(code: 'TRANSFORM_IN_PROGRESS'));
+      }
+      ownsChannel = true;
+      _active = true;
+      messenger.setMessageHandler(_eventChannel.name, (message) async {
+        try {
+          if (message == null) {
+            await fail(PlatformException(code: 'INCOMPLETE_TRANSFORM'));
+          } else {
+            final event = _decode(_eventChannel.codec.decodeEnvelope(message));
+            if (event.error != null || event.outputPath != null) {
+              await finish(event);
+            } else {
+              controller.add(event);
+            }
+          }
+        } catch (error) {
+          await fail(error);
+        }
+        return null;
+      });
+
+      try {
+        await _eventChannel.invokeMethod<void>('listen');
+        if (finished) return;
+        await _methodChannel.invokeMethod<void>('transformVideo', {
+          'inputPath': input.path,
+          'lutAsset': lutAsset,
+          'lutIntensity': lutIntensity,
+          'flipHorizontally': flipHorizontally,
+          'cropSquareSize': cropSquareSize,
+        });
+      } catch (error) {
+        await fail(error);
+      }
+    }
+
+    controller = StreamController.broadcast(onListen: start, onCancel: finish);
+    return controller.stream;
+  }
+
+  TransformProgress _decode(Object? value) {
+    if (value is! Map) throw PlatformException(code: 'UNKNOWN_EVENT_TYPE');
+    final code = value['errorCode'] as String?;
+    if (code != null) {
       return TransformProgress(
-        progress: 0.0,
+        progress: 0,
         error: PlatformException(
-          code: 'UNKNOWN_EVENT_TYPE',
-          message: 'Received unknown event type: ${event.runtimeType}',
+          code: code,
+          message: value['errorMessage'] as String?,
+          details: value['errorDetails'],
         ),
       );
-    });
+    }
+    final output = value['outputPath'] as String?;
+    final progress = value['progress'];
+    if (output != null && output.isNotEmpty) {
+      return TransformProgress(progress: 1, outputPath: output);
+    }
+    if (progress is! num ||
+        !progress.isFinite ||
+        progress < 0 ||
+        progress > 1) {
+      throw PlatformException(code: 'INVALID_PROGRESS');
+    }
+    return TransformProgress(progress: progress.toDouble());
   }
 }

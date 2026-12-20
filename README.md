@@ -1,93 +1,87 @@
 # lut_transformer
 
-Flutterから動画に3D LUT（`.cube`）の色変換を適用するプラグインです。AndroidはMedia3、iOSはAVFoundationとCore Imageで実装しています。
+Flutter アプリで選んだ動画を中央で正方形に切り抜き、MP4 として書き出します。色を変える場合は 3D LUT（`.cube`）を指定します。Android は Media3、iOS は AVFoundation と Core Image を使います。
 
-## 実装している機能
-
-- `.cube`ファイルを使った動画の色変換
-- LUTの強さを指定するAPI
-- 中央を基準にした正方形への切り抜きとサイズ指定
-- 左右反転
-- 進捗、出力先、エラーを受け取るStream
-
-両プラットフォームに変換処理があります。ただし、同じ引数で同じ画質・色・進捗になることまで確認したものではありません。
-
-## 対応環境
-
-| 項目 | リポジトリ内の設定 |
-|---|---|
-| Flutter | 3.32.0以上 |
-| Dart | 3.8.0以上、4.0.0未満 |
-| Android | minSdk 24、Media3 1.9.2 |
-| iOS | podspecの対象はiOS 11以上 |
-| Web・デスクトップ | プラグイン実装なし |
-
-Flutterや利用するSDK自体の対応条件も満たす必要があります。上記は、このリポジトリの設定値であり実機検証済みの範囲ではありません。
+たとえば 1920 × 1080 の動画を `cropSquareSize: 720` で書き出すと、中央の 1080 × 1080 が 720 × 720 に縮小されます。元の動画はそのまま残ります。
 
 ## 導入
 
-このリポジトリのコードを使う場合は、Flutterアプリの `pubspec.yaml` にGit依存を追加します。再現性が必要な場合は `ref` に確認したコミットSHAを指定してください。
+Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.2 です。iOS は podspec と利用する Flutter SDK 双方の条件を満たす必要があります。Web とデスクトップには対応していません。
+
+アプリの `pubspec.yaml` に以下を追加し、`flutter pub get` を実行します。この例では `assets/luts/sample.cube` をアプリ側に置きます。[サンプルの LUT](example/assets/luts/sample.cube) も使えます。
 
 ```yaml
 dependencies:
   lut_transformer:
     git:
       url: https://github.com/nomuman/lut_transformer.git
+
+flutter:
+  assets:
+    - assets/luts/sample.cube
 ```
 
-```sh
-flutter pub get
-```
-
-`.cube`ファイルは利用するアプリ側のFlutter assetsに登録します。入力動画は端末上のファイルとして渡します。
-
-## 使用例
+## 変換する
 
 ```dart
 import 'dart:io';
 import 'package:lut_transformer/lut_transformer.dart';
 
-Future<void> transform(File input) async {
-  await for (final event in LutTransformer.transformVideo(
+Future<File> exportSquare(File input) async {
+  final events = LutTransformer.transformVideo(
     input,
     lutAsset: 'assets/luts/sample.cube',
-    lutIntensity: 1.0,
-    flipHorizontally: false,
-  )) {
-    if (event.error != null) {
-      throw event.error!;
-    }
-    if (event.outputPath != null) {
-      print(event.outputPath);
-    }
+    lutIntensity: 0.75,
+    cropSquareSize: 720,
+  );
+  await for (final event in events) {
+    if (event.error != null) throw event.error!;
+    final path = event.outputPath;
+    if (path != null) return File(path);
   }
+  throw StateError('No output file');
 }
 ```
 
-Stream自体のエラーも呼び出し側で処理してください。画面への組み込み例は [example/lib/main.dart](example/lib/main.dart) にあります。
+入力にはアプリが読み取れるローカルファイルを渡します。動画の選択や保存に必要な権限はアプリ側で管理します。出力は一時ファイルなので、残す場合はアプリの保存先へ移してください。[サンプルアプリ](example/lib/main.dart) では動画の選択から再生、保存までを試せます。
 
-## プラットフォーム間の違いと制約
+| 引数 | 省略時 | 動作 |
+|---|---|---|
+| `lutAsset` | なし | `LUT_3D_SIZE` が 2〜128 の RGB データを使います。指定したファイルが見つからない場合はエラーになります。 |
+| `lutIntensity` | `1.0` | `0.0` で元の色、`1.0` で全面適用します。 |
+| `cropSquareSize` | 入力の短辺 | 出力の一辺を正の整数で指定します。LUT を省略しても正方形に切り抜きます。 |
+| `flipHorizontally` | `false` | `true` で左右反転します。 |
 
-`cropSquareSize` を省略しても、両実装は動画の短辺を基準に正方形へ切り抜く処理を持ちます。「LUTを指定すれば切り抜かない」という動作ではありません。
+## 進捗とエラー
 
-Androidは変換中の進捗を取得します。iOSが通知する進捗は開始時の0と完了時の1です。
+Stream の購読で処理が始まります。変換中に別の変換を始めると、後のリクエストに `TRANSFORM_IN_PROGRESS` が返ります。最後の購読を解除すると、アプリはネイティブ側に変換の中止を要求します。
 
-`lutIntensity` は0〜1を受け取りますが、中間値の処理は両実装で異なります。iOSの中間値では、LUT適用画像から元画像へ `CIDissolveTransition` で補間しています。Androidと同じ効き方を前提にせず、必要な値を実機で確認してください。
+- 完了は `outputPath`、失敗は `error` で判定します。範囲外の強度や空のパスは呼び出し時に `ArgumentError` になります。
+- Android は Media3 から取得できた場合に中間の進捗を通知します。iOS は開始と完了を通知します。
+- LUT の色補間、対応コーデック、出力可能なサイズは端末に依存します。対象端末で映像と音声を確認してください。
 
-出力形式、動画の向き、音声、HDR、各コーデックの扱いは入力素材とプラットフォームに依存します。今回のREADME更新では実機変換や画質比較を行っていません。
+## テスト
 
-## コードとテスト
+```sh
+flutter pub get
+flutter analyze
+flutter test
+```
 
-| 場所 | 内容 |
-|---|---|
-| [lib](lib) | Flutter APIとMethodChannel・EventChannelの接続 |
-| [android](android) | Media3による変換とCubeParser |
-| [ios/Classes](ios/Classes) | AVFoundation・Core Imageによる変換 |
-| [example](example) | サンプルアプリと結合テスト |
-| [android/src/test](android/src/test) | パーサー・プラグインのテスト |
+[Flutter のテスト](test/transform_video_test.dart) は開始直後の失敗、購読解除、競合、引数、完了通知を確認します。macOS で Xcode、Python 3.8 以上、FFmpeg が使える場合は、次のコマンドで [iOS の変換処理](ios/Classes/VideoTransformer.swift) を合成動画に適用し、画素と音声を検査できます。
 
-サンプルの結合テストは、対応する実行先を用意して `example` 内で `flutter test integration_test` を実行します。今回の文書更新ではビルド・テストを実行していません。
+```sh
+python3 test/native/export_test.py
+```
 
-## ライセンス
+Android の [JVM テスト](android/src/test/kotlin/com/example/lut_transformer) は、サンプルアプリの `example/android` から `gradle :lut_transformer:testDebugUnitTest` で実行します。ローカルに Android SDK と対応する Gradle が必要です。
 
-[MIT](LICENSE)
+端末での [結合テスト](example/integration_test/plugin_integration_test.dart) は以下の手順で実行します。320 × 320 の動画を開いて寸法と長さを確認し、存在しない LUT で出力が作られないことを確かめます。
+
+```sh
+cd example
+flutter pub get
+flutter test integration_test
+```
+
+[MIT License](LICENSE)
