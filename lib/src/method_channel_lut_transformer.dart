@@ -15,6 +15,7 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
   );
 
   static bool _active = false;
+  static Completer<void>? _closing;
 
   @override
   Future<String?> getPlatformVersion() async {
@@ -41,12 +42,17 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
       if (finished) return;
       finished = true;
       if (ownsChannel) {
-        messenger.setMessageHandler(_eventChannel.name, null);
-        _active = false;
+        final closed = Completer<void>();
+        _closing = closed;
         try {
           await _eventChannel.invokeMethod<void>('cancel');
         } catch (error) {
           last ??= TransformProgress(progress: 0, error: error);
+        } finally {
+          messenger.setMessageHandler(_eventChannel.name, null);
+          _active = false;
+          _closing = null;
+          closed.complete();
         }
       }
       if (last != null) controller.add(last);
@@ -57,6 +63,9 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
         finish(TransformProgress(progress: 0, error: error));
 
     Future<void> start() async {
+      while (_closing != null) {
+        await _closing!.future;
+      }
       if (finished) return;
       if (_active) {
         return fail(PlatformException(code: 'TRANSFORM_IN_PROGRESS'));
@@ -64,6 +73,7 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
       ownsChannel = true;
       _active = true;
       messenger.setMessageHandler(_eventChannel.name, (message) async {
+        if (finished) return null;
         try {
           if (message == null) {
             await fail(PlatformException(code: 'INCOMPLETE_TRANSFORM'));

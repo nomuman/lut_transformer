@@ -17,7 +17,7 @@ class ExportTest(unittest.TestCase):
         cls.folder = Path(temp.name)
         run([
             "swiftc", "-swift-version", "5",
-            ROOT / "ios/Classes/VideoTransformer.swift",
+            ROOT / "ios/lut_transformer/Sources/lut_transformer/VideoTransformer.swift",
             ROOT / "test/native/ExportProbe.swift",
             "-o", cls.folder / "probe",
         ], check=True)

@@ -4,9 +4,16 @@ Flutter アプリで選んだ動画を中央で正方形に切り抜き、MP4 �
 
 たとえば 1920 × 1080 の動画を `cropSquareSize: 720` で書き出すと、中央の 1080 × 1080 が 720 × 720 に縮小されます。元の動画はそのまま残ります。
 
+[サンプルアプリ](example/README.md)では、同梱した8秒の動画で切り抜き、色の強さ、左右反転を試せます。書き出したら、同じ再生位置で変換前と変換後を見比べられます。
+
+<p>
+  <img src="example/screenshots/frame.png" width="245" alt="白枠で切り抜き範囲を確認">
+  <img src="example/screenshots/mono.png" width="245" alt="書き出したモノクロ映像">
+</p>
+
 ## 導入
 
-Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.2 です。iOS は podspec と利用する Flutter SDK 双方の条件を満たす必要があります。Web とデスクトップには対応していません。
+Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.2 です。iOS は Swift Package Manager と CocoaPods に対応しています。選択したパッケージ管理方法と Flutter SDK の両方の動作条件を満たす必要があります。Web とデスクトップには対応していません。
 
 アプリの `pubspec.yaml` に以下を追加し、`flutter pub get` を実行します。この例では `assets/luts/sample.cube` をアプリ側に置きます。[サンプルの LUT](example/assets/luts/sample.cube) も使えます。
 
@@ -43,7 +50,7 @@ Future<File> exportSquare(File input) async {
 }
 ```
 
-入力にはアプリが読み取れるローカルファイルを渡します。動画の選択や保存に必要な権限はアプリ側で管理します。出力は一時ファイルなので、残す場合はアプリの保存先へ移してください。[サンプルアプリ](example/lib/main.dart) では動画の選択から再生、保存までを試せます。
+入力にはアプリが読み取れるローカルファイルを渡します。動画の選択や保存に必要な権限はアプリ側で管理します。出力は一時ファイルなので、残す場合はアプリの保存先へ移してください。サンプルの[保存処理](example/lib/editor.dart)は「写真に保存」を押したときだけ実行します。
 
 | 引数 | 省略時 | 動作 |
 |---|---|---|
@@ -68,7 +75,7 @@ flutter analyze
 flutter test
 ```
 
-[Flutter のテスト](test/transform_video_test.dart) は開始直後の失敗、購読解除、競合、引数、完了通知を確認します。macOS で Xcode、Python 3.8 以上、FFmpeg が使える場合は、次のコマンドで [iOS の変換処理](ios/Classes/VideoTransformer.swift) を合成動画に適用し、画素と音声を検査できます。
+[Flutter のテスト](test/transform_video_test.dart) は開始直後の失敗、購読解除、競合、引数、完了通知を確認します。macOS で Xcode、Python 3.8 以上、FFmpeg が使える場合は、次のコマンドで [iOS の変換処理](ios/lut_transformer/Sources/lut_transformer/VideoTransformer.swift) を合成動画に適用し、画素と音声を検査できます。
 
 ```sh
 python3 test/native/export_test.py
@@ -76,7 +83,7 @@ python3 test/native/export_test.py
 
 Android の [JVM テスト](android/src/test/kotlin/com/example/lut_transformer) は、サンプルアプリの `example/android` から `gradle :lut_transformer:testDebugUnitTest` で実行します。ローカルに Android SDK と対応する Gradle が必要です。
 
-端末での [結合テスト](example/integration_test/plugin_integration_test.dart) は以下の手順で実行します。320 × 320 の動画を開いて寸法と長さを確認し、存在しない LUT で出力が作られないことを確かめます。
+サンプルは Flutter 3.44 以上で動かします。端末での [結合テスト](example/integration_test/plugin_integration_test.dart) は以下の手順で実行します。320 × 320 の動画を続けて書き出し、各動画の寸法と長さ、中止後の再実行、存在しない LUT の指定を確認します。
 
 ```sh
 cd example

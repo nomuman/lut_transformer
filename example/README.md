@@ -1,46 +1,50 @@
-# lut_transformer_example
+# 海沿いの電車を正方形に切り抜く
 
-This project demonstrates the usage of the `lut_transformer` Flutter plugin. It shows how to apply a 3D LUT filter to a video file and retrieve the platform version.
+アプリを開くと、8秒の[サンプル動画](assets/videos/sample.mp4)が一時停止した状態で表示されます。白い枠が書き出す範囲です。手元の動画を選ばなくても試せます。
 
-## How to Run
+<p>
+  <img src="screenshots/frame.png" width="244" alt="元の横長の映像。中央に正方形の枠が見える">
+  <img src="screenshots/mono.png" width="244" alt="モノクロにした電車を変換前の色と比較する画面">
+  <img src="screenshots/dusk.png" width="244" alt="夕映えを適用して写真に保存した画面">
+</p>
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/nomuman/lut_transformer.git
-    cd lut_transformer/example
-    ```
+## 起動
 
-2.  **Get dependencies:**
-    ```bash
-    flutter pub get
-    ```
+[プラグイン本体](../README.md)とサンプルの動作条件は異なります。サンプルには Flutter 3.44 以上と Dart 3.12 以上を使います。iOS は 15 以上と Swift Package Manager、Android は API 24 以上が対象です。
 
-3.  **Run the example application:**
-    ```bash
-    flutter run
-    ```
+リポジトリのルートから次を実行します。
 
-    Ensure you have an Android device or emulator connected.
+```sh
+cd example
+flutter pub get
+flutter run
+```
 
-## Plugin Usage Demonstrated
+## 色と画角を確かめる
 
-This example app demonstrates:
+1. 再生位置を、電車の先頭が白枠に入るあたりに合わせます。スピーカーのボタンはプレビューの音だけを切り替えます。
+2. 「モノクロ」を選び、強さを 100% にして「正方形で書き出す」を押します。色の変化は書き出した後に確認できます。
+3. 「変換前」と「変換後」を切り替えると、同じ位置で見比べられます。比較中は元の動画も中央の正方形に合わせて表示します。
+4. 残したい動画は「写真に保存」を押します。設定を変えると前回のプレビューは閉じます。保存した動画は残ります。
 
--   **Getting Platform Version:** Displays the current platform version using `LutTransformer.getPlatformVersion()`.
--   **Video Transformation:** (This part needs to be implemented in `main.dart` to fully demonstrate video transformation. Currently, the example app might not have a UI for selecting and transforming videos.)
+「元の色」でも切り抜きと左右反転は使えます。サンプルの解像度は 960 × 540 です。短辺のままなら 540 × 540、出力サイズを 320 にすると 320 × 320 になります。
 
-    To fully test video transformation, you would typically:
-    1.  Select a video file (e.g., using `image_picker`).
-    2.  Specify a LUT asset (e.g., `assets/luts/sample.cube`).
-    3.  Call `LutTransformer.transformVideo(inputFile, lutAsset: 'your_lut_asset_path')`.
-    4.  Handle the returned output path to display or use the transformed video.
+## 手元の動画を使う
 
-## Assets
+「動画を選ぶ」で端末の選択画面が開きます。キャンセルすると前の映像に戻ります。アプリは選んだ動画と変換結果をサーバーに送信しません。端末の写真ライブラリで使っているクラウド同期は、各サービスの設定に従います。
 
-This example project includes a sample `.cube` LUT file in `assets/luts/sample.cube`. You can add your own `.cube` files to the `assets/luts/` directory and reference them in your code.
+保存時、iOS では写真への追加を求めます。Android 9 以前では共有ストレージへの書き込みを求めます。許可しなくても変換と比較は続けられます。書き出した動画は一時ファイルです。設定を開いた際などにアプリが終了した場合は、もう一度書き出してください。
 
-## Getting Started with Flutter
+## 実装とテスト
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+[状態管理](lib/editor.dart)で入力、変換、停止、保存を扱います。[プレビュー](lib/preview.dart)が再生位置を表示し、[操作パネル](lib/controls.dart)が色・強さ・左右反転・出力サイズを受け付けます。
+
+[夕映え](assets/luts/sample.cube)は 16 × 16 × 16 の色変換表です。[モノクロ](assets/luts/mono.cube)は RGB の各成分に 0.2126、0.7152、0.0722 を掛けた和を、3 成分に同じ値で割り当てる 2 × 2 × 2 の表です。映像と音は [Auto Excitement](https://github.com/nomuman/auto-excitement) 用に作ったシーンから切り出しました。
+
+```sh
+flutter analyze
+flutter test
+flutter test integration_test/plugin_integration_test.dart
+```
+
+最後のコマンドは端末またはシミュレーターで実行します。実際に動画を書き出して寸法と長さを調べ、続けて変換したときに前の終了通知が混ざらないこと、中止後に再実行できること、見つからない LUT を指定するとエラーになることを確認します。写真ライブラリへの保存は行いません。
