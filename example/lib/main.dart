@@ -45,7 +45,6 @@ class _MyAppState extends State<MyApp> {
     super.dispose();
   }
 
-  /// プラットフォームバージョンを初期化する
   Future<void> _initPlatformState() async {
     String platformVersion;
     try {
@@ -63,7 +62,6 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  /// 動画を撮影または選択する
   Future<void> _pickVideo() async {
     setState(() {
       _pickedVideoFile = null;
@@ -77,9 +75,9 @@ class _MyAppState extends State<MyApp> {
     });
 
     final ImagePicker picker = ImagePicker();
-    final XFile? video = await picker.pickMedia();
+    final video = await picker.pickVideo(source: ImageSource.gallery);
 
-    if (video != null) {
+    if (mounted && video != null) {
       setState(() {
         _pickedVideoFile = video;
       });
@@ -87,7 +85,6 @@ class _MyAppState extends State<MyApp> {
     }
   }
 
-  /// 動画を加工する
   Future<void> _transformVideo() async {
     if (_pickedVideoFile == null) {
       setState(() {
@@ -120,27 +117,24 @@ class _MyAppState extends State<MyApp> {
         setState(() {
           _currentProgress = event.progress;
           if (event.error != null) {
-            _errorMessage = '動画の加工中にエラーが発生しました: ${event.error!})';
+            _errorMessage = '動画の加工中にエラーが発生しました: ${event.error!}';
             _progressMessage = 'エラーが発生しました';
             _isProcessing = false;
           } else if (event.outputPath != null) {
             _transformedVideoFile = File(event.outputPath!);
             _progressMessage = '加工が完了しました！';
-            _isProcessing = false; // 完了したのでフラグを倒す
+            _isProcessing = false;
             _initializeVideoPlayer(File(event.outputPath!));
           } else {
             _progressMessage =
                 '動画を加工中... (${(_currentProgress * 100).toStringAsFixed(0)}%)';
           }
         });
-        // エラーか完了があればループを抜ける
         if (event.error != null || event.outputPath != null) {
           break;
         }
       }
     } on PlatformException catch (e) {
-      // このcatchはLutTransformer.transformVideo呼び出し自体のエラー用だが、
-      // Stream内でエラーが処理されるため、通常ここには来ないはず。
       if (!mounted) return;
       setState(() {
         _errorMessage = '動画の加工に失敗しました: ${e.message}';
@@ -148,7 +142,6 @@ class _MyAppState extends State<MyApp> {
         _progressMessage = 'エラーが発生しました';
       });
     } catch (e) {
-      // その他の予期せぬエラー
       if (!mounted) return;
       setState(() {
         _isProcessing = false;
@@ -158,7 +151,6 @@ class _MyAppState extends State<MyApp> {
     }
   }
 
-  /// 加工済み動画をダウンロードする
   Future<void> _downloadVideo() async {
     if (_transformedVideoFile == null) {
       setState(() {
@@ -175,9 +167,10 @@ class _MyAppState extends State<MyApp> {
     try {
       final result = await SaverGallery.saveFile(
         filePath: _transformedVideoFile!.path,
-        fileName: 'transformed_video.mp4',
-        skipIfExists: true,
+        fileName: 'transformed_${DateTime.now().millisecondsSinceEpoch}.mp4',
+        skipIfExists: false,
       );
+      if (!mounted) return;
       if (result.isSuccess) {
         setState(() {
           _downloadMessage = '動画をギャラリーに保存しました。';
@@ -188,22 +181,27 @@ class _MyAppState extends State<MyApp> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _downloadMessage = '動画の保存中にエラーが発生しました: $e';
       });
     } finally {
-      setState(() {
-        _isDownloading = false;
-      });
+      if (mounted) setState(() => _isDownloading = false);
     }
   }
 
-  /// 動画プレイヤーを初期化する
   Future<void> _initializeVideoPlayer(File videoFile) async {
-    _videoPlayerController = VideoPlayerController.file(videoFile);
-    await _videoPlayerController!.initialize();
-    setState(() {});
-    _videoPlayerController!.play();
+    final player = VideoPlayerController.file(videoFile);
+    _videoPlayerController = player;
+    try {
+      await player.initialize();
+      if (!mounted || player != _videoPlayerController) return;
+      setState(() {});
+      await player.play();
+    } catch (_) {
+      if (!mounted || player != _videoPlayerController) return;
+      setState(() => _errorMessage = 'この動画を再生できませんでした。');
+    }
   }
 
   @override
@@ -241,14 +239,16 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
-  /// 動画選択セクションを構築する
   Widget _buildVideoSelectionSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('1. 動画を選択', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),
-        ElevatedButton(onPressed: _pickVideo, child: const Text('動画を撮影/選択')),
+        ElevatedButton(
+          onPressed: _isProcessing || _isDownloading ? null : _pickVideo,
+          child: const Text('動画を選択'),
+        ),
         if (_pickedVideoFile != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -258,7 +258,6 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
-  /// 動画加工セクションを構築する
   Widget _buildVideoTransformationSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,7 +267,8 @@ class _MyAppState extends State<MyApp> {
         Row(
           children: [
             ElevatedButton(
-              onPressed: _pickedVideoFile != null && !_isProcessing
+              onPressed:
+                  _pickedVideoFile != null && !_isProcessing && !_isDownloading
                   ? _transformVideo
                   : null,
               child: _isProcessing
@@ -349,7 +349,6 @@ class _MyAppState extends State<MyApp> {
     );
   }
 
-  /// 動画プレイヤーセクションを構築する
   Widget _buildVideoPlayerSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
