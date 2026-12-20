@@ -101,6 +101,61 @@ void main() {
     expect(result.last.error, isNull);
   });
 
+  test('the native end marker belongs to the completed job', () async {
+    final channel = ServicesBinding.instance.channelBuffers;
+    start = (_) async {
+      channel.push(
+        events.name,
+        codec.encodeSuccessEnvelope({'outputPath': 'first.mp4'}),
+        (_) {},
+      );
+      channel.push(events.name, null, (_) {});
+    };
+    final first = await LutTransformer.transformVideo(
+      input,
+    ).single.timeout(const Duration(seconds: 3));
+    expect(first.outputPath, 'first.mp4');
+    start = (_) => send({'outputPath': 'second.mp4'});
+    final second = await LutTransformer.transformVideo(
+      input,
+    ).single.timeout(const Duration(seconds: 3));
+    expect(second.error, isNull);
+    expect(second.outputPath, 'second.mp4');
+  });
+
+  test('a restart waits for cancellation and ignores late progress', () async {
+    final started = Completer<void>();
+    final stopped = Completer<void>();
+    messenger.setMockMethodCallHandler(events, (call) async {
+      calls.add(call.method);
+      if (call.method == 'cancel') await stopped.future;
+      return null;
+    });
+    start = (_) async => started.complete();
+    final first = LutTransformer.transformVideo(
+      input,
+    ).listen((_) => fail('cancelled'));
+    await started.future;
+    await first.cancel();
+    start = (_) => send({'outputPath': 'next.mp4'});
+    final next = LutTransformer.transformVideo(input).toList();
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, ['listen', 'transformVideo', 'cancel']);
+    await send({'progress': 0.75});
+    await messenger.handlePlatformMessage(events.name, null, (_) {});
+    stopped.complete();
+    final result = await next.timeout(const Duration(seconds: 3));
+    expect(result.single.outputPath, 'next.mp4');
+    expect(calls, [
+      'listen',
+      'transformVideo',
+      'cancel',
+      'listen',
+      'transformVideo',
+      'cancel',
+    ]);
+  });
+
   test('a second request cannot steal events from a running job', () async {
     final ready = Completer<void>();
     start = (_) async => ready.complete();

@@ -29,7 +29,12 @@ void main() {
     tearDown(() => temp.delete(recursive: true));
 
     const lut = 'assets/luts/sample.cube';
-    for (final (asset, mirror) in [(lut, false), (null, false), (lut, true)]) {
+    for (final (asset, mirror, strength) in [
+      (lut, false, 1.0),
+      (null, false, 1.0),
+      (lut, true, 0.35),
+      ('assets/luts/mono.cube', false, 1.0),
+    ]) {
       testWidgets('square output with lut=$asset mirror=$mirror', (
         tester,
       ) async {
@@ -37,6 +42,7 @@ void main() {
           input,
           lutAsset: asset,
           flipHorizontally: mirror,
+          lutIntensity: strength,
           cropSquareSize: 320,
         ).timeout(const Duration(minutes: 2)).toList();
         expect(events.map((e) => e.error), everyElement(isNull));
@@ -52,9 +58,32 @@ void main() {
         await player.initialize();
         expect(player.value.size.width, 320);
         expect(player.value.size.height, 320);
-        expect(player.value.duration, greaterThan(Duration.zero));
+        expect(player.value.duration.inMilliseconds, closeTo(8000, 300));
+        final progress = events.map((event) => event.progress).toList();
+        expect(progress, orderedEquals(progress.toList()..sort()));
       });
     }
+
+    testWidgets('stop the first job and export the same source again', (
+      tester,
+    ) async {
+      final first = await LutTransformer.transformVideo(
+        input,
+        lutAsset: lut,
+      ).first.timeout(const Duration(seconds: 30));
+      expect(first.error, isNull);
+      expect(first.outputPath, isNull);
+      expect(first.progress, 0);
+      final events = await LutTransformer.transformVideo(
+        input,
+        cropSquareSize: 320,
+      ).timeout(const Duration(minutes: 2)).toList();
+      expect(events.map((event) => event.error), everyElement(isNull));
+      final output = File(events.last.outputPath!);
+      addTearDown(() => output.delete());
+      expect(await output.length(), greaterThan(0));
+      expect(await input.exists(), isTrue);
+    });
 
     testWidgets('a missing LUT does not produce an unfiltered video', (
       tester,
