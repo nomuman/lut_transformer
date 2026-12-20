@@ -4,7 +4,9 @@ import 'dart:io';
 import 'src/transform_progress.dart';
 import 'src/lut_transformer_platform_interface.dart';
 
-/// Provides methods for transforming videos using LUTs.
+export 'src/transform_progress.dart';
+
+/// Applies color and framing changes to local videos.
 class LutTransformer {
   static LutTransformerPlatform get _platform =>
       LutTransformerPlatform.instance;
@@ -16,18 +18,15 @@ class LutTransformer {
     return _platform.getPlatformVersion();
   }
 
-  /// Transforms a video using a LUT file and returns a stream of progress and the output file path.
+  /// Center-crops [input] to a square and optionally applies a .cube [lutAsset].
   ///
-  /// The [input] is the video file to be transformed.
-  /// The [lutAsset] is the asset path of the LUT filter to apply. If null, the video will only be cropped to a square.
-  /// The [lutIntensity] specifies the strength of the LUT effect, ranging from 0.0 (no effect) to 1.0 (full effect).
-  /// If `lutAsset` is provided and `lutIntensity` is null, it defaults to 1.0.
-  /// The [flipHorizontally] flag indicates whether to flip the video horizontally. Defaults to `false`.
-  /// The [cropSquareSize] specifies the size of the square to crop the video to. If null, no cropping is performed unless `lutAsset` is also null, in which case it defaults to the shorter dimension of the video.
+  /// [cropSquareSize] is the output side in pixels. It defaults to the shorter
+  /// side of the source. [lutIntensity] ranges from 0 (original) to 1 (default).
+  /// [flipHorizontally] mirrors the result.
   ///
-  /// Returns a [Stream<TransformProgress>] that emits [TransformProgress] objects
-  /// indicating the progress of the transformation ([TransformProgress.progress]),
-  /// the final output path ([TransformProgress.outputPath]), or an error ([TransformProgress.error]).
+  /// The first listener starts the export. Only one export may run at a time.
+  /// Check [TransformProgress.outputPath] or [TransformProgress.error] for the
+  /// terminal event. An invalid parameter throws [ArgumentError] immediately.
   static Stream<TransformProgress> transformVideo(
     File input, {
     String? lutAsset,
@@ -35,10 +34,32 @@ class LutTransformer {
     bool flipHorizontally = false,
     int? cropSquareSize,
   }) {
-    assert(
-      lutIntensity == null || (lutIntensity >= 0.0 && lutIntensity <= 1.0),
-      "lutIntensity must be between 0.0 and 1.0, or null.",
-    );
+    if (input.path.trim().isEmpty) {
+      throw ArgumentError.value(input.path, 'input', 'A file path is required');
+    }
+    if (lutAsset != null && lutAsset.trim().isEmpty) {
+      throw ArgumentError.value(
+        lutAsset,
+        'lutAsset',
+        'An asset path is required',
+      );
+    }
+    if (lutIntensity != null &&
+        (!lutIntensity.isFinite || lutIntensity < 0 || lutIntensity > 1)) {
+      throw ArgumentError.value(
+        lutIntensity,
+        'lutIntensity',
+        'Expected a value from 0 to 1',
+      );
+    }
+    if (cropSquareSize != null &&
+        (cropSquareSize <= 0 || cropSquareSize > 0x7fffffff)) {
+      throw ArgumentError.value(
+        cropSquareSize,
+        'cropSquareSize',
+        'Expected a positive 32-bit integer',
+      );
+    }
 
     return _platform.transformVideo(
       input,
