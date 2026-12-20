@@ -9,7 +9,7 @@ Applies LUT transformations to videos.
   s.license          = { :file => '../LICENSE' }
   s.author           = 'nomuman'
   s.source           = { :path => '.' }
-  s.source_files     = 'Classes/**/*'
+  s.source_files     = 'lut_transformer/Sources/lut_transformer/**/*.swift'
   s.dependency 'Flutter'
   s.platform     = :ios, '11.0'
   s.swift_version = '5.0'
