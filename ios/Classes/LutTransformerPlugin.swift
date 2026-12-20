@@ -4,6 +4,7 @@ import AVFoundation
 
 public class LutTransformerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var eventSink: FlutterEventSink?
+  private var transformer: VideoTransformer?
   private var registrar: FlutterPluginRegistrar?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -30,29 +31,44 @@ public class LutTransformerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
       let cropSquareSize = args["cropSquareSize"] as? Int
       let lutIntensity = args["lutIntensity"] as? Double ?? 1.0
 
-      var lutPath: String?
-      if let asset = lutAsset, let registrar = registrar {
-        let key = registrar.lookupKey(forAsset: asset)
-        if !key.isEmpty {
-            lutPath = Bundle.main.path(forResource: key, ofType: nil)
-        }
+      guard eventSink != nil else {
+        result(FlutterError(code: "NO_LISTENER", message: "Listen before starting an export.", details: nil))
+        return
       }
 
-      VideoTransformer.transform(
+      var lutPath: String?
+      if let asset = lutAsset {
+        guard let key = registrar?.lookupKey(forAsset: asset),
+              !key.isEmpty,
+              let path = Bundle.main.path(forResource: key, ofType: nil) else {
+          result(FlutterError(code: "LUT_NOT_FOUND", message: "The LUT asset is missing.", details: nil))
+          return
+        }
+        lutPath = path
+      }
+
+      let job = VideoTransformer()
+      transformer = job
+      job.transform(
         inputPath: inputPath,
         lutPath: lutPath,
         lutIntensity: lutIntensity,
         flipHorizontally: flipHorizontally,
         cropSquareSize: cropSquareSize,
-        onProgress: { [weak self] progress in
+        onProgress: { [weak self, weak job] progress in
+          guard let job = job, self?.transformer === job else { return }
           self?.eventSink?(["progress": progress])
         },
-        onCompleted: { [weak self] output in
+        onCompleted: { [weak self, weak job] output in
+          guard let job = job, self?.transformer === job else { return }
+          self?.transformer = nil
           self?.eventSink?(["progress": 1.0, "outputPath": output])
           self?.eventSink?(FlutterEndOfEventStream)
         },
-        onError: { [weak self] code, message in
-          self?.eventSink?(["progress": 0.0, "errorCode": code, "errorMessage": message ?? "error", "errorDetails": nil])
+        onError: { [weak self, weak job] code, message in
+          guard let job = job, self?.transformer === job else { return }
+          self?.transformer = nil
+          self?.eventSink?(["progress": 0.0, "errorCode": code, "errorMessage": message ?? "Video export failed"])
           self?.eventSink?(FlutterEndOfEventStream)
         }
       )
@@ -68,6 +84,8 @@ public class LutTransformerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    transformer?.cancel()
+    transformer = nil
     self.eventSink = nil
     return nil
   }

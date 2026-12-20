@@ -1,3 +1,10 @@
+## Unreleased
+
+* Subscribe before starting a transform and surface start failures through `TransformProgress.error`.
+* Report Media3 progress when available. The app now owns permissions for accessing its input file.
+* Fix iOS color strength, square resizing and missing LUT errors.
+* Reject malformed cubes on both platforms and stop active exports when the last listener cancels.
+
 ## 1.2.1
 
 * Updated Android Media3 dependencies to 1.9.2.
