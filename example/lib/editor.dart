@@ -29,6 +29,20 @@ class ExportPlan {
   final bool mirror;
   final int? side;
 
+  static const defaults = ExportPlan(Look.coast, 1, false, null);
+
+  bool get isDefault =>
+      look == defaults.look &&
+      intensity == defaults.intensity &&
+      mirror == defaults.mirror &&
+      side == defaults.side;
+
+  ExportPlan withLook(Look value) => ExportPlan(value, intensity, mirror, side);
+  ExportPlan withMirror(bool value) => ExportPlan(look, intensity, value, side);
+  ExportPlan withSide(int? value) => ExportPlan(look, intensity, mirror, value);
+  ExportPlan withStrength(double value) =>
+      ExportPlan(look, value, mirror, side);
+
   String? get asset => intensity == 0 ? null : look.asset;
 }
 
@@ -131,47 +145,42 @@ class Editor extends ChangeNotifier {
   bool get muted => _muted;
   int get shortSide => _shortSide;
 
-  File? _output;
+  ({File file, ExportPlan plan})? _result;
   VideoPlayerController? _rendered;
   StreamSubscription<TransformProgress>? _subscription;
   bool _showsOutput = false;
   bool _saved = false;
-  bool _mirror = false;
+  ExportPlan _plan = ExportPlan.defaults;
   double _progress = 0;
-  double _intensity = 1;
-  int? _side;
-  Look _look = Look.coast;
   int _run = 0;
 
-  File? get output => _output;
+  File? get output => _rendered == null ? null : _result?.file;
+  bool get canRestore => !busy && _result != null && _rendered == null;
   bool get showsOutput => _showsOutput;
   bool get saved => _saved;
-  bool get canSave => !busy && !_saved && _output != null;
-  bool get mirror => _mirror;
+  bool get canSave => !busy && !_saved && output != null;
+  bool get mirror => _plan.mirror;
   double get progress => _progress;
-  double get intensity => _intensity;
-  int? get side => _side;
-  Look get look => _look;
+  double get intensity => _plan.intensity;
+  int? get side => _plan.side;
+  Look get look => _plan.look;
   Size get sourceSize => _player?.value.size ?? Size.zero;
-  ExportPlan get plan => ExportPlan(_look, _intensity, _mirror, _side);
+  ExportPlan get plan => _plan;
 
   void setLook(Look value) {
-    if (_closed || busy || _look == value) return;
-    _look = value;
-    _changed();
+    if (_closed || busy || look == value) return;
+    _changed(_plan.withLook(value));
   }
 
   void setMirror(bool value) {
-    if (_closed || busy || _mirror == value) return;
-    _mirror = value;
-    _changed();
+    if (_closed || busy || mirror == value) return;
+    _changed(_plan.withMirror(value));
   }
 
   void setSide(int? value) {
-    if (_closed || busy || value == _side) return;
+    if (_closed || busy || value == side) return;
     if (value != null && (value < 1 || value > _shortSide)) return;
-    _side = value;
-    _changed();
+    _changed(_plan.withSide(value));
   }
 
   void setStrength(double value) {
@@ -180,42 +189,50 @@ class Editor extends ChangeNotifier {
         !value.isFinite ||
         value < 0 ||
         value > 1 ||
-        _intensity == value) {
+        intensity == value) {
       return;
     }
-    _intensity = value;
-    _changed();
+    _changed(_plan.withStrength(value));
   }
 
-  bool get canReset =>
-      !busy &&
-      (_look != Look.coast || _side != null || _intensity != 1 || _mirror);
+  bool get canReset => !busy && !_plan.isDefault;
 
   void reset() {
     if (_closed || !canReset) return;
-    _resetSettings();
-    _changed();
+    _changed(ExportPlan.defaults);
   }
 
-  void _resetSettings() {
-    _side = null;
-    _intensity = 1;
-    _look = Look.coast;
-    _mirror = false;
-  }
-
-  void _changed() {
+  void _changed(ExportPlan next) {
+    _plan = next;
     final position = player?.value.position;
     final wasRendered = _showsOutput;
-    final hadOutput = _output != null;
-    _clearOutput();
+    _clearOutput(keepFile: !_saved);
     if (wasRendered && position != null) unawaited(seek(position));
-    _update(Stage.idle, hadOutput ? '設定を変更しました。新しい動画を書き出してください。' : null);
+    _update(Stage.idle);
   }
 
-  void _clearOutput() {
-    final oldPlayer = _rendered, oldFile = _output;
-    _output = null;
+  Future<void> restoreExport() async {
+    final result = _result;
+    if (_closed || !canRestore || result == null) return;
+    _update(Stage.opening);
+    try {
+      await _player!.pause();
+      if (_closed) return;
+      final next = await _prepare(result.file, at: _player!.value.position);
+      if (next == null) return;
+      _plan = result.plan;
+      _rendered = next;
+      _showsOutput = true;
+      _progress = 1;
+      _update(Stage.idle);
+    } catch (_) {
+      _update(Stage.idle, '前の動画を開けませんでした。設定を確認してもう一度書き出してください。');
+    }
+  }
+
+  void _clearOutput({bool keepFile = false}) {
+    final oldPlayer = _rendered, oldFile = keepFile ? null : _result?.file;
+    if (!keepFile) _result = null;
     _rendered = null;
     _progress = 0;
     _showsOutput = false;
@@ -297,7 +314,7 @@ class Editor extends ChangeNotifier {
 
   Future<void> export() async {
     final input = _source;
-    if (_closed || busy || input == null || _output != null) return;
+    if (_closed || busy || input == null || output != null) return;
     final run = ++_run;
     final options = plan;
     _progress = 0;
@@ -359,8 +376,12 @@ class Editor extends ChangeNotifier {
         await media.discard(file);
         return;
       }
+      final previous = _result?.file;
       _rendered = next;
-      _output = file;
+      _result = (file: file, plan: plan);
+      if (previous != null && previous.path != file.path) {
+        media.discard(previous).ignore();
+      }
       _showsOutput = true;
       _update(Stage.idle);
     } catch (_) {
@@ -385,7 +406,7 @@ class Editor extends ChangeNotifier {
 
   Future<void> save() async {
     if (_closed || !canSave) return;
-    final file = _output!;
+    final file = output!;
     _update(Stage.saving);
     const retry = '保存できませんでした。時間をおいてもう一度お試しください。';
     String? message;
@@ -470,7 +491,7 @@ class Editor extends ChangeNotifier {
     final next = await _prepare(file);
     if (next == null) return;
     _clearOutput();
-    _resetSettings();
+    _plan = ExportPlan.defaults;
     _player = next;
     _source = file;
     _sample = sample;
@@ -513,7 +534,7 @@ class Editor extends ChangeNotifier {
       await Future.wait([
         if (_subscription != null) _subscription!.cancel(),
         if (_player != null) _player!.dispose(),
-        _retire(_rendered, _stage == Stage.saving ? null : _output),
+        _retire(_rendered, _stage == Stage.saving ? null : _result?.file),
       ]);
     } finally {
       await media.dispose();

@@ -13,7 +13,7 @@ Flutter アプリで選んだ動画を中央で正方形に切り抜き、MP4 �
 
 ## 導入
 
-Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.2 です。iOS は Swift Package Manager と CocoaPods に対応しています。選択したパッケージ管理方法と Flutter SDK の両方の動作条件を満たす必要があります。Web とデスクトップには対応していません。
+Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.4 です。iOS は Swift Package Manager と CocoaPods に対応しています。選択したパッケージ管理方法と Flutter SDK の両方の動作条件を満たす必要があります。Web とデスクトップには対応していません。
 
 アプリの `pubspec.yaml` に以下を追加し、`flutter pub get` を実行します。この例では `assets/luts/sample.cube` をアプリ側に置きます。[サンプルの LUT](example/assets/luts/sample.cube) も使えます。
 

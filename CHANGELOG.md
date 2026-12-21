@@ -1,9 +1,10 @@
 ## Unreleased
 
+* Restore the last unsaved export and its settings in the example, even after a canceled export.
+* Update Media3 to 1.9.4 and keep compileSdk 35.
 * Keep each export's end marker on its own stream. A second export can now start after completion or cancellation.
 * Support Swift Package Manager and CocoaPods from the same Swift sources.
 * Open the example on an eight-second clip. Compare matching frames, change the crop size or color, and save only when requested. The example uses Flutter 3.44 or later and targets iOS 15 or later.
-
 * Subscribe before starting a transform and surface start failures through `TransformProgress.error`.
 * Report Media3 progress when available. The app now owns permissions for accessing its input file.
 * Fix iOS color strength, square resizing and missing LUT errors.
