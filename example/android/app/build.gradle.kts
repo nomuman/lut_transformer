@@ -31,6 +31,12 @@ kotlin {
     }
 }
 
+dependencies {
+    constraints {
+        add("debugImplementation", "junit:junit:4.13.2")
+    }
+}
+
 flutter {
     source = "../.."
 }
