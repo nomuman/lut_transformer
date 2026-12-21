@@ -29,6 +29,20 @@ class ExportPlan {
   final bool mirror;
   final int? side;
 
+  static const defaults = ExportPlan(Look.coast, 1, false, null);
+
+  bool get isDefault =>
+      look == defaults.look &&
+      intensity == defaults.intensity &&
+      mirror == defaults.mirror &&
+      side == defaults.side;
+
+  ExportPlan withLook(Look value) => ExportPlan(value, intensity, mirror, side);
+  ExportPlan withMirror(bool value) => ExportPlan(look, intensity, value, side);
+  ExportPlan withSide(int? value) => ExportPlan(look, intensity, mirror, value);
+  ExportPlan withStrength(double value) =>
+      ExportPlan(look, value, mirror, side);
+
   String? get asset => intensity == 0 ? null : look.asset;
 }
 
@@ -136,11 +150,8 @@ class Editor extends ChangeNotifier {
   StreamSubscription<TransformProgress>? _subscription;
   bool _showsOutput = false;
   bool _saved = false;
-  bool _mirror = false;
+  ExportPlan _plan = ExportPlan.defaults;
   double _progress = 0;
-  double _intensity = 1;
-  int? _side;
-  Look _look = Look.coast;
   int _run = 0;
 
   File? get output => _rendered == null ? null : _result?.file;
@@ -148,31 +159,28 @@ class Editor extends ChangeNotifier {
   bool get showsOutput => _showsOutput;
   bool get saved => _saved;
   bool get canSave => !busy && !_saved && output != null;
-  bool get mirror => _mirror;
+  bool get mirror => _plan.mirror;
   double get progress => _progress;
-  double get intensity => _intensity;
-  int? get side => _side;
-  Look get look => _look;
+  double get intensity => _plan.intensity;
+  int? get side => _plan.side;
+  Look get look => _plan.look;
   Size get sourceSize => _player?.value.size ?? Size.zero;
-  ExportPlan get plan => ExportPlan(_look, _intensity, _mirror, _side);
+  ExportPlan get plan => _plan;
 
   void setLook(Look value) {
-    if (_closed || busy || _look == value) return;
-    _look = value;
-    _changed();
+    if (_closed || busy || look == value) return;
+    _changed(_plan.withLook(value));
   }
 
   void setMirror(bool value) {
-    if (_closed || busy || _mirror == value) return;
-    _mirror = value;
-    _changed();
+    if (_closed || busy || mirror == value) return;
+    _changed(_plan.withMirror(value));
   }
 
   void setSide(int? value) {
-    if (_closed || busy || value == _side) return;
+    if (_closed || busy || value == side) return;
     if (value != null && (value < 1 || value > _shortSide)) return;
-    _side = value;
-    _changed();
+    _changed(_plan.withSide(value));
   }
 
   void setStrength(double value) {
@@ -181,31 +189,21 @@ class Editor extends ChangeNotifier {
         !value.isFinite ||
         value < 0 ||
         value > 1 ||
-        _intensity == value) {
+        intensity == value) {
       return;
     }
-    _intensity = value;
-    _changed();
+    _changed(_plan.withStrength(value));
   }
 
-  bool get canReset =>
-      !busy &&
-      (_look != Look.coast || _side != null || _intensity != 1 || _mirror);
+  bool get canReset => !busy && !_plan.isDefault;
 
   void reset() {
     if (_closed || !canReset) return;
-    _resetSettings();
-    _changed();
+    _changed(ExportPlan.defaults);
   }
 
-  void _resetSettings() {
-    _side = null;
-    _intensity = 1;
-    _look = Look.coast;
-    _mirror = false;
-  }
-
-  void _changed() {
+  void _changed(ExportPlan next) {
+    _plan = next;
     final position = player?.value.position;
     final wasRendered = _showsOutput;
     _clearOutput(keepFile: !_saved);
@@ -222,10 +220,7 @@ class Editor extends ChangeNotifier {
       if (_closed) return;
       final next = await _prepare(result.file, at: _player!.value.position);
       if (next == null) return;
-      _look = result.plan.look;
-      _intensity = result.plan.intensity;
-      _mirror = result.plan.mirror;
-      _side = result.plan.side;
+      _plan = result.plan;
       _rendered = next;
       _showsOutput = true;
       _progress = 1;
@@ -496,7 +491,7 @@ class Editor extends ChangeNotifier {
     final next = await _prepare(file);
     if (next == null) return;
     _clearOutput();
-    _resetSettings();
+    _plan = ExportPlan.defaults;
     _player = next;
     _source = file;
     _sample = sample;
