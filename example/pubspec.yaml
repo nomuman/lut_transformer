@@ -26,6 +26,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/preview.frag
   assets:
     - assets/luts/sample.cube
     - assets/luts/mono.cube

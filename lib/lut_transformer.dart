@@ -11,9 +11,7 @@ class LutTransformer {
   static LutTransformerPlatform get _platform =>
       LutTransformerPlatform.instance;
 
-  /// Retrieves the platform version.
-  ///
-  /// This method is primarily for testing and example purposes.
+  /// Returns the operating system version reported by the native plugin.
   static Future<String?> getPlatformVersion() {
     return _platform.getPlatformVersion();
   }

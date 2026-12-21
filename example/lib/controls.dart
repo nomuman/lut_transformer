@@ -2,8 +2,44 @@ import 'package:flutter/material.dart';
 
 import 'editor.dart';
 
+Future<void> replaceExport(
+  BuildContext context,
+  Editor editor,
+  Future<void> Function() action, {
+  bool exporting = false,
+}) async {
+  if (editor.hasUnsavedExport) {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('未保存の動画があります'),
+        content: Text(
+          exporting ? '書き出すと、前に変換した動画を置き換えます。' : '別の動画を開くと、変換した動画には戻れません。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('戻る'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(exporting ? '書き出す' : '保存せず進む'),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true || !context.mounted) return;
+  }
+  await action();
+}
+
 class ExportControls extends StatelessWidget {
-  const ExportControls({super.key, required this.editor});
+  const ExportControls({
+    super.key,
+    required this.editor,
+    required this.liveColor,
+  });
+  final bool liveColor;
   final Editor editor;
   @override
   Widget build(BuildContext context) {
@@ -33,52 +69,52 @@ class ExportControls extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            TextButton(
-              onPressed: editor.canReset ? editor.reset : null,
-              child: const Text('初期設定に戻す'),
-            ),
+            if (!editor.plan.isDefault)
+              TextButton(
+                onPressed: editor.canReset ? editor.reset : null,
+                child: const Text('初期設定に戻す'),
+              )
+            else
+              const SizedBox(height: 48),
           ],
         ),
-        if (compact)
-          for (final look in Look.values)
-            _Option(look: look, editor: editor, enabled: !inactive)
-        else
-          Row(
-            children: [
-              for (final look in Look.values) ...[
-                if (look != Look.values.first) const SizedBox(width: 7),
-                Expanded(
-                  child: _Option(
-                    look: look,
-                    editor: editor,
-                    enabled: !inactive,
-                  ),
-                ),
-              ],
-            ],
+        SegmentedButton<Look>(
+          direction: compact ? Axis.vertical : Axis.horizontal,
+          style: SegmentedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            minimumSize: const Size(0, 48),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 8),
-          child: Text(
-            editor.output != null
-                ? '色合いを変えると、もう一度書き出せます。'
-                : original || strength == 0
-                ? '元の色で書き出します。'
-                : '色は書き出し後に確認できます。',
-            style: TextStyle(fontSize: 13, color: color.onSurfaceVariant),
-          ),
+          segments: [
+            for (final look in Look.values)
+              ButtonSegment(value: look, label: Text(look.label)),
+          ],
+          selected: {editor.look},
+          onSelectionChanged: inactive
+              ? null
+              : (values) => editor.setLook(values.single),
         ),
+        if (!liveColor && editor.output == null && !original && strength > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              'この端末では書き出した後に色を確認できます。',
+              style: TextStyle(fontSize: 13, color: color.onSurfaceVariant),
+            ),
+          ),
         if (!original)
           Row(
             children: [
               const Text('強さ'),
               Expanded(
-                child: Slider(
-                  value: editor.intensity,
-                  divisions: 100,
-                  label: '$strength%',
-                  onChanged: inactive ? null : editor.setStrength,
-                  semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+                child: Semantics(
+                  label: '色の強さ',
+                  child: Slider(
+                    value: editor.intensity,
+                    divisions: 100,
+                    label: '$strength%',
+                    onChanged: inactive ? null : editor.setStrength,
+                    semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+                  ),
                 ),
               ),
               Text(
@@ -91,14 +127,11 @@ class ExportControls extends StatelessWidget {
             ],
           ),
         const Divider(height: 24),
-        Row(
-          children: [
-            const Expanded(child: Text('左右反転', style: TextStyle(fontSize: 15))),
-            Switch(
-              value: editor.mirror,
-              onChanged: inactive ? null : editor.setMirror,
-            ),
-          ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('左右反転', style: TextStyle(fontSize: 15)),
+          value: editor.mirror,
+          onChanged: inactive ? null : editor.setMirror,
         ),
         SizedBox(height: compact ? 10 : 2),
         if (editor.source != null)
@@ -155,89 +188,6 @@ class ExportControls extends StatelessWidget {
   }
 }
 
-class _Option extends StatelessWidget {
-  const _Option({
-    required this.look,
-    required this.editor,
-    required this.enabled,
-  });
-  final Look look;
-  final Editor editor;
-  final bool enabled;
-  @override
-  Widget build(BuildContext context) {
-    final selected = editor.look == look;
-    final scheme = Theme.of(context).colorScheme;
-    final swatch = switch (look) {
-      Look.coast => const [
-        Color(0xffffe3a3),
-        Color(0xffeb9051),
-        Color(0xff147682),
-      ],
-      Look.mono => const [
-        Color(0xfff0f2f2),
-        Color(0xffa0a4a7),
-        Color(0xff53575a),
-      ],
-      Look.original => const [
-        Color(0xff9aceda),
-        Color(0xfff5ce97),
-        Color(0xffbc5030),
-      ],
-    };
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Material(
-          color: selected ? const Color(0xff3a2c22) : scheme.surfaceContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(9),
-            side: BorderSide(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled ? () => editor.setLook(look) : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ClipOval(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final color in swatch)
-                          ColoredBox(
-                            color: color,
-                            child: const SizedBox(width: 9, height: 27),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    look.label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? scheme.primary : scheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class ExportAction extends StatelessWidget {
   const ExportAction({super.key, required this.editor});
   final Editor editor;
@@ -254,7 +204,9 @@ class ExportAction extends StatelessWidget {
     final label = saving
         ? '保存中'
         : hasOutput
-        ? '写真に保存'
+        ? editor.showsOutput
+              ? '写真に保存'
+              : '変換後を写真に保存'
         : '正方形で書き出す';
     final message = editor.message;
     return DecoratedBox(
@@ -348,7 +300,12 @@ class ExportAction extends StatelessWidget {
                     ? null
                     : hasOutput
                     ? editor.save
-                    : editor.export,
+                    : () => replaceExport(
+                        context,
+                        editor,
+                        editor.export,
+                        exporting: true,
+                      ),
                 icon: Icon(
                   hasOutput
                       ? Icons.save_alt_rounded

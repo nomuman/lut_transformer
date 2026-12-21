@@ -155,6 +155,7 @@ class Editor extends ChangeNotifier {
   int _run = 0;
 
   File? get output => _rendered == null ? null : _result?.file;
+  bool get hasUnsavedExport => _result != null && !_saved;
   bool get canRestore => !busy && _result != null && _rendered == null;
   bool get showsOutput => _showsOutput;
   bool get saved => _saved;
