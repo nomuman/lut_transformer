@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'controls.dart';
 import 'editor.dart';
 import 'preview.dart';
+import 'preview_lut.dart';
 
 void main() => runApp(const LutExample());
 
@@ -75,6 +76,7 @@ class _WorkspaceState extends State<_Workspace> {
   final scroll = ScrollController();
   late final AppLifecycleListener lifecycle;
   bool wasShowingOutput = false;
+  PreviewLut? lut;
 
   @override
   void initState() {
@@ -88,6 +90,17 @@ class _WorkspaceState extends State<_Workspace> {
       },
     );
     unawaited(editor.start());
+    unawaited(_loadPreview());
+  }
+
+  Future<void> _loadPreview() async {
+    final preview = await PreviewLut.load();
+    if (preview == null) return;
+    if (!mounted) {
+      preview.dispose();
+      return;
+    }
+    setState(() => lut = preview);
   }
 
   void _changed() {
@@ -102,6 +115,7 @@ class _WorkspaceState extends State<_Workspace> {
   @override
   void dispose() {
     lifecycle.dispose();
+    lut?.dispose();
     editor.removeListener(_changed);
     editor.dispose();
     scroll.dispose();
@@ -110,9 +124,18 @@ class _WorkspaceState extends State<_Workspace> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    final source = VideoPreview(editor: editor);
-    final controls = ExportControls(editor: editor);
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 720 && editor.source != null;
+    final source = VideoPreview(editor: editor, lut: lut);
+    final controls = editor.source == null
+        ? const SizedBox.shrink()
+        : ExportControls(editor: editor, liveColor: lut != null);
+    final action = ExportAction(editor: editor);
+    final video = SingleChildScrollView(
+      controller: scroll,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      child: wide ? source : Column(children: [source, controls]),
+    );
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -121,26 +144,38 @@ class _WorkspaceState extends State<_Workspace> {
             child: Column(
               children: [
                 _Header(editor: editor),
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: scroll,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: wide ? 28 : 18,
-                      vertical: 8,
-                    ),
-                    child: wide
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                if (wide)
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(flex: 6, child: video),
+                        Expanded(
+                          flex: 5,
+                          child: Column(
                             children: [
-                              Expanded(flex: 6, child: source),
-                              const SizedBox(width: 32),
-                              Expanded(flex: 5, child: controls),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    8,
+                                    18,
+                                    0,
+                                  ),
+                                  child: controls,
+                                ),
+                              ),
+                              action,
                             ],
-                          )
-                        : Column(children: [source, controls]),
-                  ),
-                ),
-                ExportAction(editor: editor),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  Expanded(child: video),
+                  action,
+                ],
               ],
             ),
           ),
@@ -179,12 +214,16 @@ class _Header extends StatelessWidget {
           if (compact)
             IconButton(
               tooltip: '動画を選ぶ',
-              onPressed: editor.busy ? null : editor.pick,
+              onPressed: editor.busy
+                  ? null
+                  : () => replaceExport(context, editor, editor.pick),
               icon: const Icon(Icons.video_library_outlined),
             )
           else
             TextButton.icon(
-              onPressed: editor.busy ? null : editor.pick,
+              onPressed: editor.busy
+                  ? null
+                  : () => replaceExport(context, editor, editor.pick),
               icon: const Icon(Icons.video_library_outlined, size: 20),
               label: const Text('動画を選ぶ'),
             ),

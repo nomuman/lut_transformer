@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import 'controls.dart' show replaceExport;
 import 'editor.dart';
+import 'preview_lut.dart';
 
 class VideoPreview extends StatelessWidget {
-  const VideoPreview({super.key, required this.editor});
+  const VideoPreview({super.key, required this.editor, required this.lut});
+  final PreviewLut? lut;
   final Editor editor;
 
   @override
@@ -56,6 +59,8 @@ class VideoPreview extends StatelessWidget {
                             child: _Frame(
                               player: player,
                               cut: compared,
+                              lut: compared ? null : lut,
+                              plan: editor.plan,
                               mirror: editor.mirror && !compared,
                             ),
                           ),
@@ -103,7 +108,9 @@ class VideoPreview extends StatelessWidget {
               ),
               if (!editor.isSample)
                 TextButton(
-                  onPressed: editor.busy ? null : editor.sample,
+                  onPressed: editor.busy
+                      ? null
+                      : () => replaceExport(context, editor, editor.sample),
                   child: const Text('サンプルに戻す'),
                 ),
             ],
@@ -116,13 +123,28 @@ class VideoPreview extends StatelessWidget {
 }
 
 class _Frame extends StatelessWidget {
-  const _Frame({required this.player, required this.cut, required this.mirror});
+  const _Frame({
+    required this.player,
+    required this.cut,
+    required this.mirror,
+    required this.lut,
+    required this.plan,
+  });
+  final PreviewLut? lut;
+  final ExportPlan plan;
   final VideoPlayerController player;
   final bool cut;
   final bool mirror;
   @override
   Widget build(BuildContext context) {
-    final content = Transform.flip(flipX: mirror, child: VideoPlayer(player));
+    Widget content = Transform.flip(flipX: mirror, child: VideoPlayer(player));
+    final preview = lut;
+    if (preview != null && plan.asset != null) {
+      content = ImageFiltered(
+        imageFilter: preview.filter(plan.look, plan.intensity),
+        child: content,
+      );
+    }
     if (cut) {
       return ClipRect(
         child: FittedBox(
@@ -225,29 +247,34 @@ class _TransportState extends State<_Transport> {
                 ),
               ),
               Expanded(
-                child: Slider(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 14,
+                child: Semantics(
+                  label: '再生位置',
+                  child: Slider(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 14,
+                    ),
+                    value: current,
+                    max: end.toDouble(),
+                    semanticFormatterCallback: (v) =>
+                        playbackTime(Duration(milliseconds: v.round())),
+                    onChangeStart: editor.busy
+                        ? null
+                        : (_) {
+                            if (value.isPlaying) editor.playPause();
+                          },
+                    onChanged: editor.busy
+                        ? null
+                        : (v) => setState(() => dragging = v),
+                    onChangeEnd: editor.busy
+                        ? null
+                        : (v) async {
+                            await editor.seek(
+                              Duration(milliseconds: v.round()),
+                            );
+                            if (mounted) setState(() => dragging = null);
+                          },
                   ),
-                  value: current,
-                  max: end.toDouble(),
-                  semanticFormatterCallback: (v) =>
-                      playbackTime(Duration(milliseconds: v.round())),
-                  onChangeStart: editor.busy
-                      ? null
-                      : (_) {
-                          if (value.isPlaying) editor.playPause();
-                        },
-                  onChanged: editor.busy
-                      ? null
-                      : (v) => setState(() => dragging = v),
-                  onChangeEnd: editor.busy
-                      ? null
-                      : (v) async {
-                          await editor.seek(Duration(milliseconds: v.round()));
-                          if (mounted) setState(() => dragging = null);
-                        },
                 ),
               ),
               const SizedBox(width: 4),

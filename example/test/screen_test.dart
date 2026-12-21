@@ -1,10 +1,127 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gal/gal.dart';
 import 'package:lut_transformer/lut_transformer.dart';
 import 'package:lut_transformer_example/main.dart';
 import 'editor_test.dart' show TestMedia;
 
 void main() {
+  testWidgets('keep the last export until the user confirms replacement', (
+    tester,
+  ) async {
+    final media = TestMedia();
+    await tester.pumpWidget(LutExample(media: media));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(String text) async {
+      final target = find.text(text).last;
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('正方形で書き出す'));
+    await tester.pump();
+    media.events.add(TransformProgress(progress: 1, outputPath: 'first.mp4'));
+    await tester.pumpAndSettle();
+    await tap('変換前');
+    expect(find.text('変換後を写真に保存'), findsOneWidget);
+    await tap('動画を選ぶ');
+    expect(media.selections, 0);
+    await tap('戻る');
+    expect(media.removed, isEmpty);
+    await tap('モノクロ');
+    await tap('正方形で書き出す');
+    expect(media.plans, hasLength(1));
+    await tap('戻る');
+    await tap('前の書き出しに戻る');
+    await tap('変換前');
+    await tap('変換後を写真に保存');
+    expect(media.saved.single.path, 'first.mp4');
+    await tap('動画を選ぶ');
+    expect(media.selections, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('only replace the temporary export after success', (
+    tester,
+  ) async {
+    final media = TestMedia();
+    await tester.pumpWidget(LutExample(media: media));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正方形で書き出す'));
+    await tester.pump();
+    media.events.add(TransformProgress(progress: 1, outputPath: 'first.mp4'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('元の色'));
+    await tester.tap(find.text('元の色'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正方形で書き出す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('書き出す'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(media.plans, hasLength(2));
+    expect(media.removed, isEmpty);
+    await tester.tap(find.text('中止'));
+    await tester.pumpAndSettle();
+    expect(find.text('前の書き出しに戻る'), findsOneWidget);
+    expect(media.removed, isEmpty);
+  });
+
+  testWidgets('scrolling controls in landscape keeps the movie visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(LutExample(media: TestMedia()));
+    await tester.pumpAndSettle();
+    final play = find.byTooltip('再生');
+    final originalPosition = tester.getCenter(play);
+    await tester.ensureVisible(find.byType(DropdownButton<int>));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(play), originalPosition);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('一時停止'), findsOneWidget);
+  });
+
+  testWidgets('retry a denied save without losing the result at large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 320);
+    tester.view.devicePixelRatio = 1;
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    final media = TestMedia()
+      ..saveError = GalException(
+        type: GalExceptionType.permissionDenied,
+        platformException: PlatformException(code: 'denied'),
+        stackTrace: StackTrace.current,
+      );
+    await tester.pumpWidget(LutExample(media: media));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('正方形で書き出す'));
+    await tester.pump();
+    media.events.add(TransformProgress(progress: 1, outputPath: 'result.mp4'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('写真に保存'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('設定で保存を許可'), findsOneWidget);
+    media.saveError = null;
+    await tester.tap(find.text('写真に保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存済み'), findsOneWidget);
+    expect(media.plans, hasLength(1));
+    expect(media.saved.last.path, 'result.mp4');
+  });
+
   for (final (size, scale) in [
     (const Size(320, 568), 1.0),
     (const Size(320, 568), 2.0),
@@ -12,6 +129,8 @@ void main() {
     (const Size(390, 844), 1.0),
     (const Size(568, 320), 2.0),
     (const Size(844, 390), 1.6),
+    (const Size(740, 360), 1.0),
+    (const Size(760, 360), 2.0),
     (const Size(390, 844), 1.7),
     (const Size(844, 390), 1.0),
     (const Size(1024, 768), 1.2),

@@ -1,7 +1,7 @@
 ## Unreleased
 
 * Update the Kotlin Gradle plugin to 2.4.21 for the [build cache fix](https://github.com/advisories/GHSA-r937-wjx7-w2jp). The example checks the SHA-256 of its Gradle 8.14.9 download.
-* Restore the last unsaved export and its settings in the example, even after a canceled export.
+* Preview both bundled LUTs while adjusting strength on supported devices. Keep the previous export until its replacement succeeds.
 * Update Media3 to 1.9.4 and keep compileSdk 35.
 * Keep each export's end marker on its own stream. A second export can now start after completion or cancellation.
 * Support Swift Package Manager and CocoaPods from the same Swift sources.
