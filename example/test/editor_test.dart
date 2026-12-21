@@ -325,6 +325,68 @@ void main() {
     },
   );
 
+  test(
+    'restore unsaved settings after a canceled re-export without saving the wrong file',
+    () async {
+      editor.setLook(Look.mono);
+      editor.setStrength(.6);
+      editor.setSide(320);
+      editor.setMirror(true);
+      await editor.export();
+      media.events.add(TransformProgress(progress: 1, outputPath: 'kept.mp4'));
+      await media.events.close();
+      await Future<void>.delayed(Duration.zero);
+      editor.reset();
+      editor.setStrength(.3);
+      expect(editor.canRestore, isTrue);
+      expect(editor.canSave, isFalse);
+      expect(editor.output, isNull);
+      await editor.save();
+      expect(media.saved, isEmpty);
+      expect(media.removed, isEmpty);
+      await editor.export();
+      await editor.cancel();
+      await editor.seek(const Duration(seconds: 2));
+      await editor.restoreExport();
+      expect(editor.canRestore, isFalse);
+      expect(editor.showsOutput, isTrue);
+      expect(editor.player!.value.position, const Duration(seconds: 2));
+      expect(editor.look, Look.mono);
+      expect(editor.mirror, isTrue);
+      expect(editor.side, 320);
+      expect(editor.intensity, .6);
+      await editor.save();
+      expect(media.saved.single.path, 'kept.mp4');
+    },
+  );
+
+  test(
+    'retire a recoverable file after a successful replacement or a different clip',
+    () async {
+      for (final name in ['old.mp4', 'current.mp4']) {
+        await editor.export();
+        media.events.add(TransformProgress(progress: 1, outputPath: name));
+        await media.events.close();
+        await Future<void>.delayed(Duration.zero);
+        editor.setMirror(!editor.mirror);
+      }
+      expect(media.removed.single.path, 'old.mp4');
+      media.choice = media.personal;
+      media.cannotOpen = true;
+      await editor.pick();
+      expect(editor.canRestore, isTrue);
+      media.cannotOpen = false;
+      await editor.pick();
+      expect(editor.canRestore, isFalse);
+      expect(editor.source, media.personal);
+      await Future<void>.delayed(Duration.zero);
+      expect(media.removed.map((file) => file.path), [
+        'old.mp4',
+        'current.mp4',
+      ]);
+    },
+  );
+
   test('reset on default settings keeps an unsaved export available', () async {
     await editor.export();
     media.events.add(TransformProgress(progress: 1, outputPath: 'keep.mp4'));

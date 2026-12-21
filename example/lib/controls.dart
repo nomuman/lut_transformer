@@ -16,6 +16,15 @@ class ExportControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(height: 1),
+        if (editor.canRestore)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: editor.restoreExport,
+              icon: const Icon(Icons.undo),
+              label: const Text('前の書き出しに戻る'),
+            ),
+          ),
         Row(
           children: [
             Expanded(

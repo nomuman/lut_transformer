@@ -70,6 +70,11 @@ void main() {
       expect(tester.takeException(), isNull);
       await tap(find.text('変換前'));
       await tap(find.text('変換後'));
+      await tap(find.byType(Switch));
+      expect(find.text('写真に保存'), findsNothing);
+      await tap(find.text('前の書き出しに戻る'));
+      expect(media.plans, hasLength(2));
+      expect(media.saved, isEmpty);
       await tap(find.text('写真に保存'));
       expect(media.saved.single.path, 'render.mp4');
       expect(find.text('保存済み'), findsOneWidget);

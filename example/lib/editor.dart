@@ -131,7 +131,7 @@ class Editor extends ChangeNotifier {
   bool get muted => _muted;
   int get shortSide => _shortSide;
 
-  File? _output;
+  ({File file, ExportPlan plan})? _result;
   VideoPlayerController? _rendered;
   StreamSubscription<TransformProgress>? _subscription;
   bool _showsOutput = false;
@@ -143,10 +143,11 @@ class Editor extends ChangeNotifier {
   Look _look = Look.coast;
   int _run = 0;
 
-  File? get output => _output;
+  File? get output => _rendered == null ? null : _result?.file;
+  bool get canRestore => !busy && _result != null && _rendered == null;
   bool get showsOutput => _showsOutput;
   bool get saved => _saved;
-  bool get canSave => !busy && !_saved && _output != null;
+  bool get canSave => !busy && !_saved && output != null;
   bool get mirror => _mirror;
   double get progress => _progress;
   double get intensity => _intensity;
@@ -207,15 +208,36 @@ class Editor extends ChangeNotifier {
   void _changed() {
     final position = player?.value.position;
     final wasRendered = _showsOutput;
-    final hadOutput = _output != null;
-    _clearOutput();
+    _clearOutput(keepFile: !_saved);
     if (wasRendered && position != null) unawaited(seek(position));
-    _update(Stage.idle, hadOutput ? '設定を変更しました。新しい動画を書き出してください。' : null);
+    _update(Stage.idle);
   }
 
-  void _clearOutput() {
-    final oldPlayer = _rendered, oldFile = _output;
-    _output = null;
+  Future<void> restoreExport() async {
+    final result = _result;
+    if (_closed || !canRestore || result == null) return;
+    _update(Stage.opening);
+    try {
+      await _player!.pause();
+      if (_closed) return;
+      final next = await _prepare(result.file, at: _player!.value.position);
+      if (next == null) return;
+      _look = result.plan.look;
+      _intensity = result.plan.intensity;
+      _mirror = result.plan.mirror;
+      _side = result.plan.side;
+      _rendered = next;
+      _showsOutput = true;
+      _progress = 1;
+      _update(Stage.idle);
+    } catch (_) {
+      _update(Stage.idle, '前の動画を開けませんでした。設定を確認してもう一度書き出してください。');
+    }
+  }
+
+  void _clearOutput({bool keepFile = false}) {
+    final oldPlayer = _rendered, oldFile = keepFile ? null : _result?.file;
+    if (!keepFile) _result = null;
     _rendered = null;
     _progress = 0;
     _showsOutput = false;
@@ -297,7 +319,7 @@ class Editor extends ChangeNotifier {
 
   Future<void> export() async {
     final input = _source;
-    if (_closed || busy || input == null || _output != null) return;
+    if (_closed || busy || input == null || output != null) return;
     final run = ++_run;
     final options = plan;
     _progress = 0;
@@ -359,8 +381,12 @@ class Editor extends ChangeNotifier {
         await media.discard(file);
         return;
       }
+      final previous = _result?.file;
       _rendered = next;
-      _output = file;
+      _result = (file: file, plan: plan);
+      if (previous != null && previous.path != file.path) {
+        media.discard(previous).ignore();
+      }
       _showsOutput = true;
       _update(Stage.idle);
     } catch (_) {
@@ -385,7 +411,7 @@ class Editor extends ChangeNotifier {
 
   Future<void> save() async {
     if (_closed || !canSave) return;
-    final file = _output!;
+    final file = output!;
     _update(Stage.saving);
     const retry = '保存できませんでした。時間をおいてもう一度お試しください。';
     String? message;
@@ -513,7 +539,7 @@ class Editor extends ChangeNotifier {
       await Future.wait([
         if (_subscription != null) _subscription!.cancel(),
         if (_player != null) _player!.dispose(),
-        _retire(_rendered, _stage == Stage.saving ? null : _output),
+        _retire(_rendered, _stage == Stage.saving ? null : _result?.file),
       ]);
     } finally {
       await media.dispose();
