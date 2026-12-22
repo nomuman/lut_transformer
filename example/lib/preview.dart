@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-import 'controls.dart' show replaceExport;
 import 'editor.dart';
 import 'preview_lut.dart';
 
@@ -15,9 +14,6 @@ class VideoPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = editor.player;
-    final palette = Theme.of(context).colorScheme;
-    final side = editor.side ?? editor.shortSide;
-    final source = editor.sourceSize;
     final compared = editor.output != null;
     final height = math.min(360.0, MediaQuery.sizeOf(context).height * .39);
     return Column(
@@ -86,37 +82,8 @@ class VideoPreview extends StatelessWidget {
             ),
           ),
         ),
-        if (player != null) ...[
+        if (player != null)
           _Transport(key: ObjectKey(player), editor: editor, player: player),
-          Wrap(
-            spacing: 10,
-            runSpacing: 5,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                editor.isSample ? 'サンプル · 海沿いの電車' : '選択した動画',
-                style: TextStyle(color: palette.onSurfaceVariant, fontSize: 13),
-              ),
-              Text(
-                '${source.width.round()} × ${source.height.round()}  →  $side × $side',
-                style: TextStyle(
-                  color: palette.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontSize: 13,
-                ),
-              ),
-              if (!editor.isSample)
-                TextButton(
-                  onPressed: editor.busy
-                      ? null
-                      : () => replaceExport(context, editor, editor.sample),
-                  child: const Text('サンプルに戻す'),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 14),
       ],
     );
   }

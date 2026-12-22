@@ -1,10 +1,10 @@
 # lut_transformer
 
-Flutter アプリで選んだ動画を中央で正方形に切り抜き、MP4 として書き出します。色を変える場合は 3D LUT（`.cube`）を指定します。Android は Media3、iOS は AVFoundation と Core Image を使います。
+動画の中央を正方形に切り抜き、MP4に書き出すFlutterプラグインです。3D LUT（`.cube`）で色を変えられます。
 
-たとえば 1920 × 1080 の動画を `cropSquareSize: 720` で書き出すと、中央の 1080 × 1080 が 720 × 720 に縮小されます。元の動画はそのまま残ります。
+1920 × 1080 の動画に `cropSquareSize: 720` を指定すると、中央の 1080 × 1080 が 720 × 720 になります。元の動画は残ります。
 
-[サンプルアプリ](example/README.md)では、同梱した8秒の動画で切り抜き、色の強さ、左右反転を試せます。対応端末では書き出す前に映像の色が変わります。書き出した後も、同じ再生位置で元の映像と見比べられます。
+[8秒のサンプル](example/README.md)で色の強さや左右反転を試し、同じ場面で変換前後を見比べられます。
 
 <p>
   <img src="example/screenshots/frame.png" width="245" alt="白枠で切り抜き範囲を確認">
@@ -13,7 +13,7 @@ Flutter アプリで選んだ動画を中央で正方形に切り抜き、MP4 �
 
 ## 導入
 
-Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.4 です。iOS は Swift Package Manager と CocoaPods に対応しています。Web とデスクトップには対応していません。
+Flutter 3.32 以上、Dart 3.8 以上 4.0 未満を使います。Android は minSdk 24、compileSdk 35、Media3 1.9.4 です。iOS は AVFoundation と Core Image を使い、Swift Package Manager と CocoaPods に対応しています。Web とデスクトップには対応していません。
 
 アプリの `pubspec.yaml` に以下を追加し、`flutter pub get` を実行します。この例では `assets/luts/sample.cube` をアプリ側に置きます。[サンプルの LUT](example/assets/luts/sample.cube) も使えます。
 

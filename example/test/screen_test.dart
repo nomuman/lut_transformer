@@ -70,6 +70,27 @@ void main() {
     expect(media.removed, isEmpty);
   });
 
+  testWidgets('change strength on a small phone without scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(LutExample(media: TestMedia()));
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider).last;
+    final movie = tester.getCenter(find.byTooltip('再生'));
+    expect(slider.hitTestable(), findsOneWidget);
+    await tester.tap(slider);
+    await tester.pumpAndSettle();
+    expect(find.text('50%'), findsOneWidget);
+    expect(tester.getCenter(find.byTooltip('再生')), movie);
+    await tester.tap(find.byTooltip('初期設定に戻す'));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(tester.getCenter(find.byTooltip('再生')), movie);
+  });
+
   testWidgets('scrolling controls in landscape keeps the movie visible', (
     tester,
   ) async {

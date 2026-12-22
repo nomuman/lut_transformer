@@ -44,6 +44,7 @@ class ExportControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme;
+    final source = editor.sourceSize;
     final strength = (editor.intensity * 100).round();
     final original = editor.look == Look.original;
     final inactive = editor.busy || editor.source == null;
@@ -64,40 +65,69 @@ class ExportControls extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                '色合い',
-                style: Theme.of(context).textTheme.titleMedium,
+              child: Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (editor.isSample)
+                    Text(
+                      'サンプル',
+                      style: TextStyle(
+                        color: color.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    )
+                  else
+                    TextButton(
+                      onPressed: inactive
+                          ? null
+                          : () => replaceExport(context, editor, editor.sample),
+                      child: const Text('サンプルに戻す'),
+                    ),
+                  Text(
+                    '${source.width.round()} × ${source.height.round()}',
+                    semanticsLabel:
+                        '元の動画 ${source.width.round()} × ${source.height.round()} ピクセル',
+                    style: TextStyle(
+                      color: color.onSurfaceVariant,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (!editor.plan.isDefault)
-              TextButton(
-                onPressed: editor.canReset ? editor.reset : null,
-                child: const Text('初期設定に戻す'),
-              )
-            else
-              const SizedBox(height: 48),
+            IconButton(
+              tooltip: '初期設定に戻す',
+              icon: const Icon(Icons.restart_alt),
+              onPressed: editor.canReset ? editor.reset : null,
+            ),
           ],
         ),
-        SegmentedButton<Look>(
-          direction: compact ? Axis.vertical : Axis.horizontal,
-          style: SegmentedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            minimumSize: const Size(0, 48),
+        Semantics(
+          label: '色合い',
+          container: true,
+          child: SegmentedButton<Look>(
+            direction: compact ? Axis.vertical : Axis.horizontal,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              minimumSize: const Size(0, 48),
+            ),
+            segments: [
+              for (final look in Look.values)
+                ButtonSegment(value: look, label: Text(look.label)),
+            ],
+            selected: {editor.look},
+            onSelectionChanged: inactive
+                ? null
+                : (values) => editor.setLook(values.single),
           ),
-          segments: [
-            for (final look in Look.values)
-              ButtonSegment(value: look, label: Text(look.label)),
-          ],
-          selected: {editor.look},
-          onSelectionChanged: inactive
-              ? null
-              : (values) => editor.setLook(values.single),
         ),
+
         if (!liveColor && editor.output == null && !original && strength > 0)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              'この端末では書き出した後に色を確認できます。',
+              '色は書き出し後に確認できます。',
               style: TextStyle(fontSize: 13, color: color.onSurfaceVariant),
             ),
           ),
@@ -153,9 +183,10 @@ class ExportControls extends StatelessWidget {
                           value: side,
                           alignment: AlignmentDirectional.centerEnd,
                           child: Text(
-                            side == editor.shortSide
-                                ? '短辺のまま（$side px）'
-                                : '$side × $side px',
+                            '$side × $side px',
+                            semanticsLabel: side == editor.shortSide
+                                ? '$side × $side ピクセル、元の動画の短辺'
+                                : null,
                           ),
                         ),
                   ],
