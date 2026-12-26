@@ -4,9 +4,9 @@
 
 **[一色だけ残す実験室を保存 / Download the colour lab](https://github.com/nomuman/lut_transformer/raw/refs/heads/main/tools/keep-color.html)**
 
-Open the downloaded HTML in a browser. Tap the red train or the sea, then save the result as a 3D LUT. Works offline with your own stills. No Flutter setup needed.
+Open the downloaded HTML in a browser. Tap the red train. Keep only its red, or mute just that red and see what stands out. Save either look as a 3D LUT. Works offline with your own stills. No Flutter setup needed.
 
-保存したHTMLをブラウザで開き、画面に残す色を1つ選びます。似た色も残るので、同じ赤の車と看板を別々に指定することはできません。端末内で作った `keep.cube` を下の `sample.cube` と置き換えて使えます。書き出すのは色の対応表だけです。
+保存したHTMLをブラウザで開き、列車の赤を選びます。「この色だけ白黒に」で、今度は赤以外に目が向くか試せます。似た色にまとめて効くので、同じ赤の車と看板を別々に指定することはできません。端末内で作った `keep.cube` を下の `sample.cube` と置き換えて使えます。書き出すのは色の対応表だけです。
 
 1920 × 1080 の動画に `cropSquareSize: 720` を指定すると、中央の 1080 × 1080 が 720 × 720 になります。元の動画は残ります。
 

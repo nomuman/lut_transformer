@@ -72,3 +72,33 @@ test('a three-frame strip keeps both ends and ignores the margins', async () => 
     await tap(144,6,'#a1cdd0');
   }finally{await browser.close()}
 });
+
+test('opposite masks preserve complementary chroma at all grid points', async t => {
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({offline:true,locale:'en',viewport:{width:320,height:720}});
+  await page.goto(pathToFileURL(path.join(__dirname,'../tools/keep-color.html')).href);
+  async function rows(){
+    const [file]=await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+    return (await readFile(await file.path(),'utf8')).trim().split('\n').slice(1).map(r=>r.split(' ').map(Number));
+  }
+  await page.fill('#color','#ff0000');
+  const keep=await rows();
+  await page.check('#invert');
+  const omit=await rows();
+  assert.deepEqual(omit[16],[.2126,.2126,.2126]);
+  assert.deepEqual(omit[16*289],[0,0,1]);
+  await page.check('#mono');
+  assert.ok(await page.isDisabled('#invert'));
+  const grey=await rows();
+  for(let i=0;i<4913;i++)for(let c=0;c<3;c++){
+    const original=(Math.floor(i/17**c)%17)/16;
+    assert.ok(Math.abs(keep[i][c]+omit[i][c]-grey[i][c]-original)<.000002);
+  }
+  await page.click('#restore');
+  assert.equal(await page.isChecked('#invert'),false);
+  assert.equal(await page.isDisabled('#radius'),false);
+  await page.click('#lang');
+  assert.match(await page.innerText('#save'),/残す/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});

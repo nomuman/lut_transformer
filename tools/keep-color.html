@@ -16,17 +16,18 @@ output,code{font-variant-numeric:tabular-nums}#message{color:#ffc598}#hex{font:1
 </style></head><body><main>
 <header>01 / LUT TRANSFORMER<button id="lang">日本語</button></header>
 <h1 data-ja="旅の記憶に、一色だけ残すなら。" data-en="Keep one colour from the trip."></h1>
-<p data-ja="列車の赤、それとも海の青？ 画面に触れると、元の絵のその色と近い色だけが残ります。" data-en="The train or the sea? Tap a spot to keep its original colour and nearby shades."></p>
+<p data-ja="列車の赤、それとも海の青？ 画面で一色選び、その色だけを残す場合と消す場合を見比べてください。" data-en="The train or the sea? Pick a colour. Compare keeping it with taking just that colour away."></p>
 <figure>
 <canvas id="scene" width="640" height="340" role="img" data-ja="海辺の列車の色見本。下の色選択でも調整できます。" data-en="A train by the sea. Use the colour picker below as an alternative."></canvas>
 <figcaption data-ja="下端の8色はイラストの色見本です。色は画面全体で変わります。" data-en="The strip shows the eight colours of the train illustration. Similar colours change everywhere in the frame."></figcaption></figure>
 <div id="tools" class="bar">
-<label><span data-ja="残す色" data-en="Keep"></span><input id="color" type="color" value="#e43c29"><output id="hex"></output></label>
+<label><span data-ja="選んだ色" data-en="Colour"></span><input id="color" type="color" value="#e43c29"><output id="hex"></output></label>
 <label><span data-ja="色の幅" data-en="Range"></span><input type="range" id="radius" min="20" max="85" value="45"></label>
+<label><input type="checkbox" id="invert"><span data-ja="この色だけ白黒に" data-en="Grey only this colour"></span></label>
 <label><input type="checkbox" id="mono"><span data-ja="全て白黒" data-en="All grey"></span></label>
 </div>
 <div class="bar"><button id="restore" data-ja="最初に戻す" data-en="Reset"></button>
-<button id="save" data-ja="この色を .cube で保存" data-en="Download .cube"></button></div>
+<button id="save"></button></div>
 <p><small data-ja="素材は不要です。プレビューは17³の格子を三線形補間した近似です。端末によって色は異なります。" data-en="No footage needed. This preview interpolates a 17³ grid. Device output may vary."></small></p>
 <details><summary data-ja="自分の静止画で試す" data-en="Try a still from your footage"></summary>
 <p data-ja="写真は端まで表示します。余白を押しても色は変わりません。処理はこのタブ内だけ。保存するのは色の表のみです。" data-en="Tap anywhere in the full picture. Tapping the margins leaves your colour unchanged. Processing stays in this tab. Only the colour table is exported."></p>
@@ -46,8 +47,14 @@ function language(){
     const text=el.dataset[ja?'ja':'en'];
     if(el===canvas)el.setAttribute('aria-label',text);else el.textContent=text;
   }
+  labelSave();
   if(bounds)canvas.setAttribute('aria-label',ja?'読み込んだ静止画の全体。下の色選択でも調整できます。':'Full still. Use the colour picker below as an alternative.');
   $('message').textContent=failed?(ja?'開けませんでした。前の画像を表示中です。':'Cannot load image. Previous view retained.'):'';
+}
+function labelSave(){
+  const action=$('mono').checked?(ja?'全て白黒':'All grey'):
+    $('invert').checked?(ja?'選んだ色だけ白黒':'Grey selection'):(ja?'選んだ色を残す':'Keep selection');
+  $('save').textContent=action+(ja?'で保存（.cube）':' · Download .cube');
 }
 function rect(x,y,width,height,i){ctx.fillStyle=palette[i];ctx.fillRect(x,y,width,height)}
 function illustration(){
@@ -72,19 +79,24 @@ function illustration(){
 function grid(){
   const keep=$('color').value.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
   const radius=Number($('radius').value)/100;
+  const mono=$('mono').checked,invert=$('invert').checked;
   const rows=new Float64Array(4913*3);
   let k=0;
   for(let b=0;b<=16;b++)for(let g=0;g<=16;g++)for(let r=0;r<=16;r++){
     const rgb=[r/16,g/16,b/16],grey=(.2126*r+.7152*g+.0722*b)/16;
     const d=Math.hypot(...rgb.map((x,i)=>x-keep[i]));
-    const t=$('mono').checked?0:Math.min(1,Math.max(0,(1-d/radius)*1.5));
-    for(const channel of rgb)rows[k++]=grey+(channel-grey)*t*t*(3-2*t);
+    const t=Math.min(1,Math.max(0,(1-d/radius)*1.5));
+    const mask=t*t*(3-2*t);
+    const saturation=mono?0:invert?1-mask:mask;
+    for(const channel of rgb)rows[k++]=grey+(channel-grey)*saturation;
   }
   return rows;
 }
 function mix(i,t){return table[i]+t*(table[i+3]-table[i])}
 function plane(i,r,g){return (1-g)*mix(i,r)+g*mix(i+51,r)}
 function render(){
+  $('invert').disabled=$('radius').disabled=$('mono').checked;
+  labelSave();
   table=grid();$('hex').textContent=$('color').value;
   const out=ctx.createImageData(w,h);
   for(let p=0;p<source.data.length;p+=4){
@@ -110,11 +122,11 @@ canvas.onclick=e=>{
   $('mono').checked=false;render();
 };
 $('color').oninput=()=>{$('mono').checked=false;render()};
-$('mono').oninput=$('radius').oninput=render;
+$('invert').oninput=$('mono').oninput=$('radius').oninput=render;
 $('lang').onclick=()=>{ja=!ja;language()};
 $('restore').onclick=()=>{
   generation++;$('photo').value='';failed=false;
-  $('color').value=palette[5];$('radius').value=45;$('mono').checked=false;illustration();language();
+  $('invert').checked=false;$('color').value=palette[5];$('radius').value=45;$('mono').checked=false;illustration();language();
 };
 $('photo').onchange=async()=>{
   const file=$('photo').files[0],id=++generation;
