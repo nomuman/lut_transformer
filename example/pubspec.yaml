@@ -26,6 +26,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: LINE Seed JP
+      fonts:
+        - asset: assets/fonts/LINESeedJP-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/LINESeedJP-Bold.ttf
+          weight: 700
   shaders:
     - shaders/preview.frag
   assets:
