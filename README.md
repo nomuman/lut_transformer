@@ -63,7 +63,7 @@ Future<File> exportSquare(File input) async {
 
 Stream の購読で処理が始まります。変換中に別の変換を始めると、後のリクエストに `TRANSFORM_IN_PROGRESS` が返ります。最後の購読を解除すると、アプリはネイティブ側に変換の中止を要求します。
 
-- 完了は `outputPath`、失敗は `error` で判定します。範囲外の強度や空のパスは呼び出し時に `ArgumentError` になります。
+- `progress` が `1.0` でも書き出し中の場合があります。`outputPath` が届いたら完了、`error` が届いたら失敗です。範囲外の強度や空のパスは呼び出し時に `ArgumentError` になります。
 - Android は Media3 から取得できた場合に中間の進捗を通知します。iOS は開始と完了を通知します。
 - LUT の色補間、対応コーデック、出力可能なサイズは端末に依存します。対象端末で映像と音声を確認してください。
 

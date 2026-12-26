@@ -125,7 +125,10 @@ class MethodChannelLutTransformer extends LutTransformerPlatform {
     }
     final output = value['outputPath'] as String?;
     final progress = value['progress'];
-    if (output != null && output.isNotEmpty) {
+    if (output != null) {
+      if (output.trim().isEmpty) {
+        throw PlatformException(code: 'INCOMPLETE_TRANSFORM');
+      }
       return TransformProgress(progress: 1, outputPath: output);
     }
     if (progress is! num ||

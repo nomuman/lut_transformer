@@ -187,6 +187,35 @@ void main() {
     expect(android.code, 'SETUP_FAILED');
   });
 
+  test('100% progress can still be followed by an export failure', () async {
+    start = (_) async {
+      await send({'progress': 1.0});
+      await send({'errorCode': 'EXPORT_FAILED'});
+    };
+    final events = await LutTransformer.transformVideo(input).toList();
+    expect(events, hasLength(2));
+    expect(events.first.progress, 1);
+    expect(events.first.outputPath, isNull);
+    expect(events.first.error, isNull);
+    expect((events.last.error as PlatformException).code, 'EXPORT_FAILED');
+    expect(calls, ['listen', 'transformVideo', 'cancel']);
+  });
+
+  test('a blank output path fails once and frees the next export', () async {
+    for (final path in ['', '   ']) {
+      start = (_) => send({'progress': 1.0, 'outputPath': path});
+      final event = await LutTransformer.transformVideo(
+        input,
+      ).single.timeout(const Duration(seconds: 3));
+      expect(event.outputPath, isNull);
+      expect((event.error as PlatformException).code, 'INCOMPLETE_TRANSFORM');
+    }
+    start = (_) => send({'outputPath': 'my video.mp4'});
+    final next = await LutTransformer.transformVideo(input).single;
+    expect(next.outputPath, 'my video.mp4');
+    expect(calls.where((call) => call == 'cancel'), hasLength(3));
+  });
+
   test('reports malformed progress and unexpected end of stream', () async {
     start = (_) => send({'progress': double.nan});
     final bad =
