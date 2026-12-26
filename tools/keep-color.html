@@ -113,8 +113,8 @@ $('color').oninput=()=>{$('mono').checked=false;render()};
 $('mono').oninput=$('radius').oninput=render;
 $('lang').onclick=()=>{ja=!ja;language()};
 $('restore').onclick=()=>{
-  generation++;$('photo').value='';failed=false;language();
-  $('color').value=palette[5];$('radius').value=45;$('mono').checked=false;illustration();
+  generation++;$('photo').value='';failed=false;
+  $('color').value=palette[5];$('radius').value=45;$('mono').checked=false;illustration();language();
 };
 $('photo').onchange=async()=>{
   const file=$('photo').files[0],id=++generation;

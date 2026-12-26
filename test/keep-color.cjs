@@ -68,6 +68,7 @@ test('a three-frame strip keeps both ends and ignores the margins', async () => 
     await tap(281,70,'#0000ff');
     await tap(144,6,'#0000ff');
     await page.click('#restore');
+    assert.match(await page.locator('#scene').getAttribute('aria-label'), /train by the sea/);
     await tap(144,6,'#a1cdd0');
   }finally{await browser.close()}
 });
