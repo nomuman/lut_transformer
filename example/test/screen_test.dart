@@ -7,6 +7,17 @@ import 'package:lut_transformer_example/main.dart';
 import 'editor_test.dart' show TestMedia;
 
 void main() {
+  testWidgets('uses LINE Seed JP for copy and export controls', (tester) async {
+    await tester.pumpWidget(LutExample(media: TestMedia()));
+    await tester.pumpAndSettle();
+
+    final theme = Theme.of(tester.element(find.byType(Scaffold)));
+    expect(theme.textTheme.bodyMedium!.fontFamily, 'LINE Seed JP');
+    expect(theme.textTheme.labelLarge!.fontFamily, 'LINE Seed JP');
+    final action = theme.filledButtonTheme.style!.textStyle!.resolve({});
+    expect(action!.fontFamily, 'LINE Seed JP');
+  });
+
   testWidgets('keep the last export until the user confirms replacement', (
     tester,
   ) async {

@@ -9,6 +9,7 @@ import 'preview_lut.dart';
 
 void main() => runApp(const LutExample());
 
+const _fontFamily = 'LINE Seed JP';
 const _canvas = Color(0xff121416);
 const _accent = Color(0xffffb574);
 
@@ -37,6 +38,8 @@ class LutExample extends StatelessWidget {
       title: 'LUT Transformer',
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: _fontFamily,
+        fontFamilyFallback: const [],
         colorScheme: scheme,
         scaffoldBackgroundColor: _canvas,
         splashFactory: InkRipple.splashFactory,
@@ -50,6 +53,7 @@ class LutExample extends StatelessWidget {
           style: FilledButton.styleFrom(
             minimumSize: const Size(0, 54),
             textStyle: const TextStyle(
+              fontFamily: _fontFamily,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
