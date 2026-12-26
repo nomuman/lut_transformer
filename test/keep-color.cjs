@@ -1,0 +1,41 @@
+const { chromium } = require('playwright');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+test('generated LUT matches the included mono cube at all eight corners, except the chosen hue', async () => {
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({offline:true,locale:'ja',viewport:{width:320,height:720}});
+    page.setDefaultTimeout(4000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname,'../tools/keep-color.html')).href);
+    const download=async()=>{
+      const [d]=await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+      const [header,...data]=(await readFile(await d.path(),'utf8')).trim().split('\n');
+      assert.equal(header,'LUT_3D_SIZE 17');
+      assert.equal(data.length,4913);
+      const rows=data.map(s=>s.split(' ').map(Number));
+      for(const row of rows)assert.ok(row.length===3&&row.every(v=>v>=0&&v<=1));
+      return rows;
+    };
+    await page.fill('#color','#ff0000');
+    const mono=(await readFile(path.join(__dirname,'../example/assets/luts/mono.cube'),'utf8')).trim().split('\n').slice(1);
+    const rows=await download();
+    for (let k=0;k<8;k++){
+      const i=16*((k&1)+17*((k>>1)&1)+289*(k>>2));
+      assert.deepEqual(rows[i],k===1?[1,0,0]:mono[k].split(' ').map(Number));
+    }
+    await page.click('#lang');
+    assert.equal(await page.locator('html').getAttribute('lang'),'en');
+    await page.click('#mono');
+    const gray=await download();
+    assert.deepEqual(gray[16],[0.2126,0.2126,0.2126]);
+    await page.locator('#scene').click({position:{x:10,y:10}});
+    assert.equal(await page.isChecked('#mono'),false);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+});

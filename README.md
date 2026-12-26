@@ -2,6 +2,12 @@
 
 動画の中央を正方形に切り抜き、MP4に書き出すFlutterプラグインです。3D LUT（`.cube`）で色を変えられます。
 
+**[一色だけ残す実験室を保存 / Download the colour lab](https://github.com/nomuman/lut_transformer/raw/refs/heads/main/tools/keep-color.html)**
+
+Open the downloaded HTML in a browser. Tap the red train or the sea, then save the result as a 3D LUT. Works offline with your own stills. No Flutter setup needed.
+
+保存したHTMLをブラウザで開き、画面に残す色を1つ選びます。似た色も残るので、同じ赤の車と看板を別々に指定することはできません。端末内で作った `keep.cube` を下の `sample.cube` と置き換えて使えます。書き出すのは色の対応表だけです。
+
 1920 × 1080 の動画に `cropSquareSize: 720` を指定すると、中央の 1080 × 1080 が 720 × 720 になります。元の動画は残ります。
 
 [8秒のサンプル](example/README.md)で色の強さや左右反転を試し、同じ場面で変換前後を見比べられます。
