@@ -54,7 +54,7 @@ function language(){
 function labelSave(){
   const action=$('mono').checked?(ja?'全て白黒':'All grey'):
     $('invert').checked?(ja?'選んだ色だけ白黒':'Grey selection'):(ja?'選んだ色を残す':'Keep selection');
-  $('save').textContent=action+(ja?'で保存（.cube）':' · Download .cube');
+  $('save').textContent=action+(ja?' · .cube を保存':' · Download .cube');
 }
 function rect(x,y,width,height,i){ctx.fillStyle=palette[i];ctx.fillRect(x,y,width,height)}
 function illustration(){

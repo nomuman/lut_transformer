@@ -99,6 +99,6 @@ test('opposite masks preserve complementary chroma at all grid points', async t 
   assert.equal(await page.isChecked('#invert'),false);
   assert.equal(await page.isDisabled('#radius'),false);
   await page.click('#lang');
-  assert.match(await page.innerText('#save'),/残す/);
+  assert.match(await page.innerText('#save'),/残す · \.cube を保存/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
