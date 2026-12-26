@@ -29,7 +29,7 @@ output,code{font-variant-numeric:tabular-nums}#message{color:#ffc598}#hex{font:1
 <button id="save" data-ja="この色を .cube で保存" data-en="Download .cube"></button></div>
 <p><small data-ja="素材は不要です。プレビューは17³の格子を三線形補間した近似です。端末によって色は異なります。" data-en="No footage needed. This preview interpolates a 17³ grid. Device output may vary."></small></p>
 <details><summary data-ja="自分の静止画で試す" data-en="Try a still from your footage"></summary>
-<p data-ja="中央部分の色を確認します。処理はこのタブ内だけ。保存するのは色の表のみです。" data-en="Preview a centre crop. Processing stays in this tab. Only the colour table is exported."></p>
+<p data-ja="写真は端まで表示します。余白を押しても色は変わりません。処理はこのタブ内だけ。保存するのは色の表のみです。" data-en="Tap anywhere in the full picture. Tapping the margins leaves your colour unchanged. Processing stays in this tab. Only the colour table is exported."></p>
 <input id="photo" type="file" accept="image/png,image/jpeg,image/webp" aria-label="PNG / JPEG / WebP">
 <div id="message" role="status"></div></details>
 <p data-ja="Flutter で使うには assets/luts/keep.cube に保存して pubspec.yaml に登録し、lutAsset にこのパスを渡します。強さは 1.0 から試してください。" data-en="Save as assets/luts/keep.cube, register the asset in pubspec.yaml, and pass that path as lutAsset. Start at intensity 1.0."></p>
@@ -38,7 +38,7 @@ output,code{font-variant-numeric:tabular-nums}#message{color:#ffc598}#hex{font:1
 const $=id=>document.getElementById(id);
 const canvas=$('scene'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const w=640,h=310,palette=['#a1cdd0','#faebbe','#f9ad59','#317783','#193f45','#e43c29','#743539','#f4e3ca'];
-let source, table, generation=0, ja=navigator.language.startsWith('ja'), failed=false;
+let bounds=null, source, table, generation=0, ja=navigator.language.startsWith('ja'), failed=false;
 function language(){
   document.documentElement.lang=ja?'ja':'en';
   $('lang').textContent=ja?'English':'日本語';
@@ -46,10 +46,12 @@ function language(){
     const text=el.dataset[ja?'ja':'en'];
     if(el===canvas)el.setAttribute('aria-label',text);else el.textContent=text;
   }
+  if(bounds)canvas.setAttribute('aria-label',ja?'読み込んだ静止画の全体。下の色選択でも調整できます。':'Full still. Use the colour picker below as an alternative.');
   $('message').textContent=failed?(ja?'開けませんでした。前の画像を表示中です。':'Cannot load image. Previous view retained.'):'';
 }
 function rect(x,y,width,height,i){ctx.fillStyle=palette[i];ctx.fillRect(x,y,width,height)}
 function illustration(){
+  bounds=null;
   rect(0,0,w,h,0);
   ctx.fillStyle=palette[2];ctx.beginPath();ctx.arc(488,99,54,0,2*Math.PI);ctx.fill();
   rect(0,144,w,166,3);
@@ -101,6 +103,8 @@ canvas.onclick=e=>{
   const box=canvas.getBoundingClientRect();
   const x=Math.max(0,Math.min(639,Math.floor((e.clientX-box.left)*640/box.width)));
   const y=Math.max(0,Math.min(339,Math.floor((e.clientY-box.top)*340/box.height)));
+  if(bounds && y<h && (x<bounds.x || x>=bounds.x+bounds.width ||
+      y<bounds.y || y>=bounds.y+bounds.height))return;
   const a=y<h?source.data.slice((y*w+x)*4,(y*w+x)*4+3):ctx.getImageData(x,y,1,1).data.slice(0,3);
   $('color').value='#'+Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');
   $('mono').checked=false;render();
@@ -119,9 +123,14 @@ $('photo').onchange=async()=>{
   try{
     if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error();
     img.src=url;await img.decode();if(id!==generation)return;
-    const s=Math.max(w/img.width,h/img.height);
-    rect(0,0,w,h,7);
-    ctx.drawImage(img,(w-img.width*s)/2,(h-img.height*s)/2,img.width*s,img.height*s);
+    const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+    const width=Math.max(1,Math.round(img.naturalWidth*scale));
+    const height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const x=Math.floor((w-width)/2), y=Math.floor((h-height)/2);
+    ctx.fillStyle='#202020';ctx.fillRect(0,0,w,h);
+    rect(x,y,width,height,7);
+    ctx.drawImage(img,x,y,width,height);
+    bounds={x,y,width,height};
     source=ctx.getImageData(0,0,w,h);
     for(let i=0;i<8;i++)rect(80*i,h,80,30,i);
     failed=false;render();

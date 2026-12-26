@@ -39,3 +39,35 @@ test('generated LUT matches the included mono cube at all eight corners, except 
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 });
+
+test('a three-frame strip keeps both ends and ignores the margins', async () => {
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage({offline:true,locale:'en',viewport:{width:320,height:720}});
+    page.setDefaultTimeout(4000);
+    await page.goto(pathToFileURL(path.join(__dirname,'../tools/keep-color.html')).href);
+    const png=await page.evaluate(()=>{
+      const strip=document.createElement('canvas');
+      strip.width=1500;strip.height=442;
+      const ctx=strip.getContext('2d');
+      for(const [index,colour] of ['#ff0000','#00ff00','#0000ff'].entries()){
+        ctx.fillStyle=colour;
+        ctx.fillRect(index*500,0,500,442);
+      }
+      return strip.toDataURL().split(',')[1];
+    });
+    await page.locator('summary').click();
+    await page.setInputFiles('#photo',{name:'moments.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.waitForSelector('canvas[aria-label^="Full still"]');
+    const tap=async(x,y,colour)=>{
+      await page.locator('#scene').click({position:{x,y}});
+      assert.equal(await page.inputValue('#color'),colour);
+    };
+    await tap(6,70,'#ff0000');
+    await tap(144,70,'#00ff00');
+    await tap(281,70,'#0000ff');
+    await tap(144,6,'#0000ff');
+    await page.click('#restore');
+    await tap(144,6,'#a1cdd0');
+  }finally{await browser.close()}
+});
